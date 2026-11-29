@@ -276,14 +276,29 @@ async function analyse(JSZip, files, opt) {
   const openSh = files.open.sheet || await files.open.wb.sheet(0, { maxCol: 40 });
   const clrSh = files.cleared.sheet || await files.cleared.wb.sheet(0, { maxCol: 40 });
   const open = readSap(openSh), cleared = readSap(clrSh);
-  // Leave out HR payroll postings, salary lines and dividend setoffs (matched on Text) from both files
-  const norm = x => String(x).toLowerCase().replace(/\s+/g, ' ').trim();
-  const phrases = (opt.clearExclude || []).map(norm).filter(Boolean);
-  const strip = src => { src.excluded = []; if (!phrases.length) return;
-    src.items = src.items.filter(it => { const t = norm(it.text); const hit = phrases.find(p => t.includes(p));
-      if (hit) { src.excluded.push({ ...it, phrase: hit }); return false; } return true; }); };
-  strip(open); strip(cleared);
   const vendors = await readVendors(files.billentry.wb);
+  // Leave out lines whose Text matches a removal phrase (whole words only), and salaries paid to banks.
+  // Salary lines from any other vendor are asked about (res.issues.salary) and decided at build time.
+  const norm = x => ' ' + String(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const phrases = (opt.removeText || []).map(norm).filter(p => p.trim().length >= 3);
+  const isBank = name => /\bbank\b|\bhsbc\b/i.test(name || '');
+  const salaryRe = /\bsalar(y|ies)\b/i;
+  const salaryAsk = [];
+  const strip = (src, file) => {
+    src.excluded = [];
+    src.items = src.items.filter(it => {
+      const t = norm(it.text);
+      const hit = phrases.find(p => t.includes(p));
+      if (hit) { src.excluded.push({ ...it, phrase: hit.trim() }); return false; }
+      if (salaryRe.test(it.text)) {
+        if (isBank(vendors[it.acct])) { src.excluded.push({ ...it, phrase: 'salary paid to a bank' }); return false; }
+        it.salaryId = file + ':' + it.rowIdx;
+        salaryAsk.push({ id: it.salaryId, file, it, vendor: vendors[it.acct] || '' });
+      }
+      return true;
+    });
+  };
+  strip(open, 'Pending'); strip(cleared, 'Clearing');
   const be = await readBillEntry(files.billentry.wb);
   const prev = await readPrevReport(files.report.wb);
   res.data = { open, cleared, vendors, be, prev, openSh, clrSh };
@@ -314,6 +329,7 @@ async function analyse(JSZip, files, opt) {
     if (!vendor || !okStatus) review.push({ bill: b, needVendor: !vendor, suggestVendor: vendor || cleanStr(b.cells[6]),
       needStatus: !okStatus, given: sent });
   }
+  res.issues.salary = salaryAsk;
   res.issues.currencies = Object.keys(cur).sort().map(c => ({ code: c, sources: [...cur[c]] }));
   res.issues.bills = review; res.issues.noDate = noDate;
   res.data.keptBills = kept;
@@ -331,7 +347,12 @@ function matchStatus(s) {
 /* ---------------- build the report model ---------------- */
 function buildModel(an, answers, opt) {
   // answers: { vendorNames:{acct:name}, rates:{code:unitsPerUsd}, bills:{excelRow:{vendor,status,received}} }
-  const { open, cleared, vendors, be, prev } = an.data;
+  const { vendors, be, prev } = an.data;
+  const decide = src => {     // salary lines the user chose to remove
+    const rm = it => it.salaryId && (answers.salary || {})[it.salaryId] === 'remove';
+    return { ...src, items: src.items.filter(it => !rm(it)), excluded: (src.excluded || []).concat(src.items.filter(rm).map(it => ({ ...it, phrase: 'salary (removed by you)' }))) };
+  };
+  const open = decide(an.data.open), cleared = decide(an.data.cleared);
   const asOf = new Date(opt.periodEnd.getTime() + DAY);   // ageing date: day after the period
   const vname = a => answers.vendorNames[a] || vendors[a] || a;
   const ahmed = new Set(opt.ahmedAccounts.map(normAcct));
@@ -973,7 +994,7 @@ async function writeWorkingFiles(JSZip, model) {
     }
     // order like the working file: Sheet1, Sheet2, MVR PIVOT, MVR, USD PIVOT, USD
     const by = n => sheets.find(x => x.name === n);
-    if (model.openExcluded.length) sheets.push(removedSheet(model.openExcluded, names, 'Left out of the pendings (HR payroll postings, salary lines, dividend setoffs)'));
+    if (model.openExcluded.length) sheets.push(removedSheet(model.openExcluded, names, 'Left out of the pendings (HR payroll postings, dividend setoffs, salaries paid to banks or removed by you)'));
     const ordered = ['Sheet1', 'Sheet2', 'MVR PIVOT', 'MVR', 'USD PIVOT', 'USD', 'Removed lines'].map(by).filter(Boolean);
     ordered[0].tabSelected = true;
     out.pending = { name: 'Open item till ' + ordinal(asOf.getUTCDate()) + ' ' + MON3[asOf.getUTCMonth()] + '.xlsx',
@@ -998,7 +1019,7 @@ async function writeWorkingFiles(JSZip, model) {
         location: 'A' + start, today, tableName: 'USDCleared' });
       placePivot(us, b); us.pivots = [b.pivot]; tot.usd = b.total; us.autoFilter = null;
     } else if (usd.length) tot.usd = addPivotSheet(sheets, 'USD PIVOT', 'USD', names, usd, today, 'USDCleared');
-    if (model.clearExcluded.length) sheets.push(removedSheet(model.clearExcluded, names, 'Left out of Weekly Clear (HR payroll postings, salary lines, dividend setoffs)'));
+    if (model.clearExcluded.length) sheets.push(removedSheet(model.clearExcluded, names, 'Left out of Weekly Clear (HR payroll postings, dividend setoffs, salaries paid to banks or removed by you)'));
     const by = n => sheets.find(x => x.name === n);
     const ordered = ['Sheet1', 'MVR PIVOT', 'MVR', 'USD PIVOT', 'USD', 'Removed lines'].map(by).filter(Boolean);
     ordered[0].tabSelected = true;
@@ -1015,7 +1036,7 @@ function defaultPeriodEnd(today) {      // most recent Wednesday before today
 }
 function fileName(end) { return 'Final Pending as of ' + ordinal(end.getUTCDate()) + ' ' + MON3[end.getUTCMonth()] + '.xlsx'; }
 
-const CLEAR_EXCLUDE = ['HR Payroll Posting', 'Salary', 'Dividend Setoff'];
+const CLEAR_EXCLUDE = ['HR Payroll Posting', 'Dividend Setoff'];
 const api = { CLEAR_EXCLUDE, AGE_LABELS, STATUSES, detect, analyse, buildModel, writeXlsx, writeWorkingFiles, matchStatus, defaultPeriodEnd, fileName,
   utcDay, toDate, longDate, dotDate, cleanStr, normAcct, DAY };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WR = api;
