@@ -314,11 +314,11 @@ async function analyse(JSZip, files, opt) {
   for (const it of cleared.items) if (!['MVR', 'USD'].includes(it.cur)) addCur(it.cur, 'Cleared items');
   // bill entry: cutoff + review
   const end = opt.periodEnd;
-  const kept = [], review = [], noDate = [];
+  const kept = [], review = [], noDate = [], late = [];
   for (const b of be.bills) {
     const rec = toDate(b.cells[1]);
     if (!rec) { noDate.push(b); continue; }
-    if (rec.getTime() >= end.getTime()) continue;
+    if (rec.getTime() > end.getTime()) { b.received = rec; late.push(b); continue; }   // received after the period: next week's report
     b.received = rec; kept.push(b);
   }
   for (const b of kept) {
@@ -333,6 +333,7 @@ async function analyse(JSZip, files, opt) {
   res.issues.currencies = Object.keys(cur).sort().map(c => ({ code: c, sources: [...cur[c]] }));
   res.issues.bills = review; res.issues.noDate = noDate;
   res.data.keptBills = kept;
+  res.issues.late = late;
   res.stats = { openItems: open.items.length, openDropped: open.dropped, clearedItems: cleared.items.length,
     clearedDropped: cleared.dropped, clearedExcluded: cleared.excluded.length, openExcluded: open.excluded.length, pendingBills: be.bills.length, keptBills: kept.length,
     excludedBills: be.bills.length - kept.length - noDate.length };

@@ -105,11 +105,15 @@ const table = (head, rows) => `<div class="table-wrap wk-table"><table class="re
 
 function renderIssues() {
   const I = an.issues, st = an.stats, savedV = store.get('vendorNames', {});
-  let h = `<div class="wk-stats"><span><b>${st.openItems}</b> pending items (${st.openDropped} subtotal rows dropped, <b>${st.openExcluded}</b> lines removed by the Text rules)</span><span><b>${st.clearedItems}</b> cleared items, <b>${st.clearedExcluded}</b> lines removed by the Text rules</span><span><b>${st.keptBills}</b> Bill Entry pendings kept, <b>${st.excludedBills}</b> received on or after the period end left out</span></div>`;
+  let h = `<div class="wk-stats"><span><b>${st.openItems}</b> pending items (${st.openDropped} subtotal rows dropped, <b>${st.openExcluded}</b> lines removed by the Text rules)</span><span><b>${st.clearedItems}</b> cleared items, <b>${st.clearedExcluded}</b> lines removed by the Text rules</span><span><b>${st.keptBills}</b> Bill Entry pendings kept, <b>${st.excludedBills}</b> received after the period end left out</span></div>`;
   const exo = an.data.open.excluded;
   if (exo.length) {
     h += `<details class="wk-box"><summary>Pending lines left out (${exo.length})</summary>` +
       table(['Account', 'Document', 'Type', 'Amount', 'Currency', 'Text'], exo.map((x) => `<tr><td>${esc(x.acct)}</td><td>${esc(x.docNo)}</td><td>${esc(x.docType)}</td><td class="wk-num">${fmt2(x.amt)}</td><td>${esc(x.cur)}</td><td>${esc(x.text)}</td></tr>`).join('')) + '</details>';
+  }
+  if (I.late.length) {
+    h += `<details class="wk-box"><summary>Bill Entry pendings received after the period end, left out for next week (${I.late.length})</summary>` +
+      table(['Row', 'Received', 'Vendor', 'Invoice', 'Amount', 'Bill Sent To'], I.late.map((b) => `<tr><td>${esc(b.excelRow)}</td><td>${esc(cell(b.received))}</td><td>${esc(cell(b.cells[4]))}</td><td>${esc(cell(b.cells[5]))}</td><td class="wk-num">${esc(cell(typeof b.cells[8] === 'number' && b.cells[8] ? b.cells[8] : b.cells[9]))}</td><td>${esc(cell(b.cells[16]))}</td></tr>`).join('')) + '</details>';
   }
   const ex = an.data.cleared.excluded;
   if (ex.length) {
@@ -178,7 +182,7 @@ $('#wk-build').addEventListener('click', async () => {
     if (!i.value) return;
     const b = an.issues.noDate.find((x) => String(x.excelRow) === i.dataset.bd);
     const [y, m, d] = i.value.split('-').map(Number); b.received = WR.utcDay(y, m - 1, d);
-    if (b.received < periodEnd()) extra.push(b);
+    if (b.received <= periodEnd()) extra.push(b);
   });
   const vSave = store.get('vendorNames', {}); Object.assign(vSave, a.vendorNames); store.set('vendorNames', vSave);
   const sSave = store.get('salaryChoice', {}); Object.assign(sSave, a.salaryAcct); store.set('salaryChoice', sSave);
