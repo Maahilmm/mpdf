@@ -68,7 +68,8 @@ try { localStorage.removeItem('wr.rates'); } catch { /* ignore */ }
 $('#wk-end').value = isoD(WR.defaultPeriodEnd(today));
 $('#wk-arate').value = store.get('ahmedRate', '15.42');
 $('#wk-aacct').value = store.get('ahmedAcct', 'A060835');
-{ let ex = store.get('clearExclude', WR.CLEAR_EXCLUDE.join(', ')); if (ex === 'HR Payroll Posting, Salary Payment, Dividend Setoff') ex = WR.CLEAR_EXCLUDE.join(', '); $('#wk-excl').value = ex; }
+try { localStorage.removeItem('wr.clearExclude'); } catch { /* ignore */ }
+$('#wk-excl').value = store.get('removeText', WR.CLEAR_EXCLUDE.join(', '));
 function periodEnd() { const v = $('#wk-end').value; if (!v) return null; const [y, m, d] = v.split('-').map(Number); return WR.utcDay(y, m - 1, d); }
 function showSpan() {
   const e = periodEnd(); if (!e) { $('#wk-span').value = ''; return; }
@@ -82,14 +83,14 @@ function opts() {
   return {
     today, periodEnd: periodEnd(), ahmedRate: parseFloat($('#wk-arate').value) || 15.42,
     ahmedAccounts: $('#wk-aacct').value.split(/[,\s]+/).filter(Boolean),
-    clearExclude: $('#wk-excl').value.split(',').map((x) => x.trim()).filter(Boolean),
+    removeText: $('#wk-excl').value.split(',').map((x) => x.trim()).filter(Boolean),
   };
 }
 
 /* ---------- step 2 ---------- */
 $('#wk-check').addEventListener('click', async () => {
   if (!periodEnd()) { showMsg('#wk-m1', 'Pick the report period end date first.', true); return; }
-  store.set('ahmedRate', $('#wk-arate').value); store.set('ahmedAcct', $('#wk-aacct').value); store.set('clearExclude', $('#wk-excl').value);
+  store.set('ahmedRate', $('#wk-arate').value); store.set('ahmedAcct', $('#wk-aacct').value); store.set('removeText', $('#wk-excl').value);
   const btn = $('#wk-check'); btn.disabled = true; btn.textContent = 'Checking…'; showMsg('#wk-m1', '');
   try {
     const f = {}; for (const s of SLOTS) f[s.k] = files[s.k].det;
@@ -104,7 +105,7 @@ const table = (head, rows) => `<div class="table-wrap wk-table"><table class="re
 
 function renderIssues() {
   const I = an.issues, st = an.stats, savedV = store.get('vendorNames', {});
-  let h = `<div class="wk-stats"><span><b>${st.openItems}</b> pending items (${st.openDropped} subtotal rows dropped, <b>${st.openExcluded}</b> payroll, salary or dividend setoff lines left out)</span><span><b>${st.clearedItems}</b> cleared items, <b>${st.clearedExcluded}</b> payroll, salary or dividend setoff lines left out</span><span><b>${st.keptBills}</b> Bill Entry pendings kept, <b>${st.excludedBills}</b> received on or after the period end left out</span></div>`;
+  let h = `<div class="wk-stats"><span><b>${st.openItems}</b> pending items (${st.openDropped} subtotal rows dropped, <b>${st.openExcluded}</b> lines removed by the Text rules)</span><span><b>${st.clearedItems}</b> cleared items, <b>${st.clearedExcluded}</b> lines removed by the Text rules</span><span><b>${st.keptBills}</b> Bill Entry pendings kept, <b>${st.excludedBills}</b> received on or after the period end left out</span></div>`;
   const exo = an.data.open.excluded;
   if (exo.length) {
     h += `<details class="wk-box"><summary>Pending lines left out (${exo.length})</summary>` +
@@ -126,6 +127,11 @@ function renderIssues() {
     h += `<div class="wk-box"><h3>Vendor accounts missing from VENDORS</h3><p class="hint">These accounts are in the Pending or Clearing file but not in Bill Entry → VENDORS. Type the vendor name for each one. Names are remembered for next week; add them to your VENDORS sheet too.</p>` +
       table(['Account', 'Found in', 'Lines', 'Vendor name'], I.vendors.map((v) => `<tr><td>${esc(v.acct)}</td><td>${esc(v.sources.join(', '))}</td><td class="wk-num">${v.count}</td><td><input class="wk-in" data-vend="${esc(v.acct)}" value="${esc(savedV[v.acct] || '')}" placeholder="Vendor name"></td></tr>`).join('')) + '</div>';
   }
+  if (I.salary.length) {
+    const savedS = store.get('salaryChoice', {});
+    h += `<div class="wk-box"><h3>Salary lines: keep or remove?</h3><p class="hint">These lines mention salary but the vendor isn't a bank, so the tool can't tell whether they're payroll. Choose for each one. Your choice is remembered for that vendor next time.</p>` +
+      table(['File', 'Vendor', 'Document', 'Text', 'Amount', 'Currency', 'Decision'], I.salary.map((x) => `<tr><td>${esc(x.file)}</td><td>${esc(x.vendor || x.it.acct)}</td><td>${esc(x.it.docNo)}</td><td>${esc(x.it.text)}</td><td class="wk-num">${fmt2(x.it.amt)}</td><td>${esc(x.it.cur)}</td><td><select class="wk-in" data-sal="${esc(x.id)}" data-acct="${esc(x.it.acct)}"><option value="">Choose…</option><option value="keep"${savedS[x.it.acct] === 'keep' ? ' selected' : ''}>Keep in the report</option><option value="remove"${savedS[x.it.acct] === 'remove' ? ' selected' : ''}>Remove</option></select></td></tr>`).join('')) + '</div>';
+  }
   if (I.currencies.length) {
     h += `<div class="wk-box"><h3>Exchange rates to USD</h3><p class="hint">These foreign currencies were found in this week's files. For each one, type how much of it equals 1 USD, using today's cross rate from <a href="https://mma.gov.mv/#/statistics/exchangerates" target="_blank" rel="noopener">mma.gov.mv → Exchange Rates → Cross Rates</a>. Rates change daily, so they're never remembered.</p>` +
       table(['Currency', 'Found in', 'Exchange rate', ''], I.currencies.map((c) => {
@@ -144,7 +150,7 @@ function renderIssues() {
     h += `<div class="wk-box"><h3>Pending bills with no Received Date</h3><p class="hint">Enter the received date to include a bill, or leave it blank to leave it out.</p>` +
       table(['Row', 'Vendor', 'Invoice', 'Amount', 'Received date'], I.noDate.map((b) => `<tr><td>${b.excelRow}</td><td>${esc(cell(b.cells[4]))}</td><td>${esc(cell(b.cells[5]))}</td><td class="wk-num">${esc(cell(b.cells[9] ?? b.cells[8]))}</td><td><input class="wk-in" type="date" data-bd="${b.excelRow}"></td></tr>`).join('')) + '</div>';
   }
-  const n = I.vendors.length + I.currencies.length + I.bills.length;
+  const n = I.vendors.length + I.currencies.length + I.bills.length + I.salary.length;
   $('#wk-s2hint').textContent = n ? 'Everything below has to be filled in before the report can be built.' : 'Nothing needs your input this week.';
   const box = $('#wk-issues');
   box.innerHTML = h;
@@ -154,10 +160,11 @@ function renderIssues() {
 }
 
 function collect() {
-  const a = { vendorNames: {}, rates: {}, bills: {} }, missing = [];
+  const a = { vendorNames: {}, rates: {}, bills: {}, salary: {}, salaryAcct: {} }, missing = [];
   $$('[data-vend]').forEach((i) => { const v = i.value.trim(); i.classList.toggle('need', !v); if (v) a.vendorNames[i.dataset.vend] = v; else missing.push('vendor name for account ' + i.dataset.vend); });
   $$('[data-rate]').forEach((i) => { const v = parseFloat(i.value); i.classList.toggle('need', !(v > 0)); if (v > 0) a.rates[i.dataset.rate] = v; else missing.push('rate for ' + i.dataset.rate + ' (1 USD = ? ' + i.dataset.rate + ')'); });
   $$('[data-bv]').forEach((i) => { const v = i.value.trim(); i.classList.toggle('need', !v); (a.bills[i.dataset.bv] ||= {}).vendor = v; if (!v) missing.push('vendor for Bill Entry row ' + i.dataset.bv); });
+  $$('[data-sal]').forEach((i) => { const v = i.value; i.classList.toggle('need', !v); if (v) { a.salary[i.dataset.sal] = v; a.salaryAcct[i.dataset.acct] = v; } else missing.push('keep or remove for a salary line'); });
   $$('[data-bs]').forEach((i) => { const v = i.value; i.classList.toggle('need', !v); (a.bills[i.dataset.bs] ||= {}).status = v; if (!v) missing.push('Bill Sent To for row ' + i.dataset.bs); });
   return { a, missing };
 }
@@ -174,6 +181,7 @@ $('#wk-build').addEventListener('click', async () => {
     if (b.received < periodEnd()) extra.push(b);
   });
   const vSave = store.get('vendorNames', {}); Object.assign(vSave, a.vendorNames); store.set('vendorNames', vSave);
+  const sSave = store.get('salaryChoice', {}); Object.assign(sSave, a.salaryAcct); store.set('salaryChoice', sSave);
   const btn = $('#wk-build'); btn.disabled = true; btn.textContent = 'Building…'; showMsg('#wk-m3', '');
   try {
     const kept = an.data.keptBills;
