@@ -417,14 +417,18 @@ function sumBy(list, kf, vf, sortAlpha) {
 
 /* ---------------- workbook writer ---------------- */
 function Styles() {
-  const fonts = ['<font><sz val="11"/><color theme="1"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font>'];
+  const FONT = 'Aptos Narrow';
+  const fonts = ['<font><sz val="11"/><color theme="1"/><name val="' + FONT + '"/><family val="2"/></font>'];
+  const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>',
+    '<border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal/></border>'];
+  const dxfs = [];
   const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>'];
   const numFmts = []; const xfs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
   const keyMap = { '': 0 }, fontMap = {}, fillMap = {}, fmtMap = {};
   const builtin = { 'General': 0, '0': 1, '0.00': 2, '#,##0': 3, '#,##0.00': 4, '0%': 9, '0.00%': 10, 'm/d/yyyy': 14 };
   function font(f) {
     const k = JSON.stringify(f); if (k in fontMap) return fontMap[k];
-    fonts.push('<font>' + (f.b ? '<b/>' : '') + '<sz val="' + (f.sz || 11) + '"/>' + (f.color ? '<color rgb="' + f.color + '"/>' : '<color theme="1"/>') + '<name val="Calibri"/><family val="2"/><scheme val="minor"/></font>');
+    fonts.push('<font>' + (f.b ? '<b/>' : '') + '<sz val="' + (f.sz || 11) + '"/>' + (f.color ? '<color rgb="' + f.color + '"/>' : '<color theme="1"/>') + '<name val="' + FONT + '"/><family val="2"/></font>');
     return (fontMap[k] = fonts.length - 1);
   }
   function fill(rgb) {
@@ -441,20 +445,23 @@ function Styles() {
       if (!st) return 0;
       const k = JSON.stringify(st); if (k in keyMap) return keyMap[k];
       const f = st.b || st.sz || st.color ? font({ b: st.b, sz: st.sz, color: st.color }) : 0;
-      const fi = st.fill ? fill(st.fill) : 0, nf = st.fmt ? fmt(st.fmt) : 0;
-      xfs.push('<xf numFmtId="' + nf + '" fontId="' + f + '" fillId="' + fi + '" borderId="0" xfId="0"' +
-        (nf ? ' applyNumberFormat="1"' : '') + (f ? ' applyFont="1"' : '') + (fi ? ' applyFill="1"' : '') +
-        (st.wrap || st.center ? ' applyAlignment="1"><alignment' + (st.center ? ' horizontal="center"' : '') + (st.wrap ? ' wrapText="1"' : '') + '/></xf>' : '/>'));
+      const fi = st.fill ? fill(st.fill) : 0, nf = st.fmt ? fmt(st.fmt) : 0, bd = st.border ? 1 : 0;
+      const h = st.h || (st.center ? 'center' : null);
+      xfs.push('<xf numFmtId="' + nf + '" fontId="' + f + '" fillId="' + fi + '" borderId="' + bd + '" xfId="0"' +
+        (nf ? ' applyNumberFormat="1"' : '') + (f ? ' applyFont="1"' : '') + (fi ? ' applyFill="1"' : '') + (bd ? ' applyBorder="1"' : '') +
+        (st.wrap || h || st.v ? ' applyAlignment="1"><alignment' + (h ? ' horizontal="' + h + '"' : '') + (st.v ? ' vertical="' + st.v + '"' : '') + (st.wrap ? ' wrapText="1"' : '') + '/></xf>' : '/>'));
       return (keyMap[k] = xfs.length - 1);
     },
+    dxf(inner) { const i = dxfs.indexOf(inner); if (i >= 0) return i; dxfs.push(inner); return dxfs.length - 1; },
     xml() {
       return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
         (numFmts.length ? '<numFmts count="' + numFmts.length + '">' + numFmts.join('') + '</numFmts>' : '') +
         '<fonts count="' + fonts.length + '">' + fonts.join('') + '</fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills>' +
-        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+        '<borders count="' + borders.length + '">' + borders.join('') + '</borders>' +
         '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
         '<cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs>' +
-        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/>' +
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+        (dxfs.length ? '<dxfs count="' + dxfs.length + '">' + dxfs.map(d => '<dxf>' + d + '</dxf>').join('') + '</dxfs>' : '<dxfs count="0"/>') +
         '<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/></styleSheet>';
     }
   };
@@ -462,7 +469,7 @@ function Styles() {
 function Sheet(name) {
   const rows = []; // rows[r] = { c: { col: cell } }
   return {
-    name, rows, cols: {}, freeze: null, autoFilter: null, pivot: null,
+    name, rows, cols: {}, heights: {}, freeze: null, autoFilter: null, pivot: null,
     set(r, c, v, st, f) { // r,c 0-based. v: number|string|Date|null ; f: formula (without =)
       if (v === undefined) v = null;
       if (v === null && !f && !st) return;
@@ -479,7 +486,7 @@ function writeSheetXml(sh, S, sst) {
     const cells = Object.keys(row).map(Number).sort((a, b) => a - b);
     if (!cells.length) return;
     maxR = Math.max(maxR, r); maxC = Math.max(maxC, cells[cells.length - 1]);
-    let x = '<row r="' + (r + 1) + '">';
+    let x = '<row r="' + (r + 1) + '"' + (sh.heights[r] ? ' ht="' + sh.heights[r] + '" customHeight="1"' : '') + '>';
     for (const c of cells) {
       const { v, st, f } = row[c]; const ref = colLetter(c) + (r + 1); const s = S.id(st);
       const sa = s ? ' s="' + s + '"' : '';
@@ -574,6 +581,7 @@ function buildPivot(o) {
     '<rowFields count="1"><field x="0"/></rowFields><rowItems count="' + (o.rowOrder.length + 1) + '">' + rowItems + '</rowItems>' +
     '<colFields count="1"><field x="9"/></colFields><colItems count="' + o.ageItems.length + '">' + colItems + '</colItems>' +
     '<dataFields count="1"><dataField name="' + esc(o.dataName) + '" fld="' + o.dataFld + '" baseField="0" baseItem="0" numFmtId="4"/></dataFields>' +
+    (o.formats || '') +
     '<pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="0" showColStripes="0" showLastColumn="1"/></pivotTableDefinition>';
   return { def, recs, tbl };
 }
@@ -582,14 +590,47 @@ function buildPivot(o) {
 const FILL = { header: 'FFBFBFBF', dummy: 'FF000000', lines: 'FFFBE5D6', mofUsd: null, mofMvr: 'FFFBE5D6',
   igmhUsd: 'FFEDE2F6', igmhMvr: 'FFDEEBF7', igmhSumUsd: 'FFD9D9D9', igmhSumMvr: 'FFE2C5FF', grand: 'FFFFF2CC', clear: 'FFC5E0B4', hist: 'FFDEEBF7' };
 const NUM = '#,##0.00', DATE = 'm/d/yyyy';
+// [light body, darker header / Grand Total] — the user's Excel theme: accent1 and accent6 at 80% / 60% tint
+const BLUE = ['FFC1E5F5', 'FF83CBEB'], GREEN = ['FFD9F2D0', 'FFB4E5A2'];
+const COLTONE = { 'Pendings MoF': BLUE, 'Weekly Clear': GREEN, 'Pendings IGMH': BLUE, 'Grand Pending': BLUE };
 
+/* Pending Data look (also used for Previous): section colours, hidden helper rows, order column, AGE alignment */
+const BUCKETS = new Set(AGE_LABELS.slice(0, 6));
+function decoratePD(sh) {
+  let block = -1, dummyLeft = 0;
+  const val = (r, c) => { const x = sh.rows[r] && sh.rows[r][c]; return x ? x.v : null; };
+  const put = (r, c, st) => { const row = sh.rows[r] || (sh.rows[r] = {}); const cell = row[c] || (row[c] = { v: null, st: null, f: null });
+    const keep = cell.st && cell.st.fmt ? { fmt: cell.st.fmt } : {};
+    if (!keep.fmt) { if (cell.v instanceof Date) keep.fmt = DATE; else if (isNum(cell.v) && (c === 5 || c === 6)) keep.fmt = NUM; }
+    cell.st = { ...keep, ...st }; };
+  sh.rows.forEach((row, r) => {
+    if (!row || r < 3) return;
+    const B = cleanStr(val(r, 1)), K = cleanStr(val(r, 10));
+    if (B === 'Vendor' && K === 'AGE') { block++; dummyLeft = 28; for (let c = 1; c <= 10; c++) put(r, c, { b: true, fill: FILL.header }); return; }
+    if (block < 0) return;
+    if (dummyLeft > 0 && !B) { dummyLeft--; for (let c = 1; c <= 10; c++) put(r, c, { fill: FILL.dummy, color: 'FFFFFFFF', ...(c === 8 ? { h: 'center' } : {}) }); return; }
+    dummyLeft = 0;
+    if (!K) return;
+    const usd = block === 0;
+    const kind = BUCKETS.has(K) ? 'lines' : K === 'Pendings MoF' ? 'mof' : K === 'Pendings IGMH' ? 'igs' : K === 'Grand Pending' ? 'grand' : K === 'Weekly Clear' ? 'clear' : 'igmh';
+    const fill = { lines: usd ? FILL.lines : null, mof: usd ? null : FILL.mofMvr, igmh: usd ? FILL.igmhUsd : FILL.igmhMvr,
+      igs: usd ? FILL.igmhSumUsd : FILL.igmhSumMvr, grand: FILL.grand, clear: FILL.clear }[kind];
+    for (let c = 1; c <= 10; c++) {
+      let st = fill ? { fill } : {};
+      if (c === 8) st = { fill: FILL.dummy, color: 'FFFFFFFF', h: 'center' };
+      if (c === 10) st = { fill: fill || (kind === 'lines' ? FILL.lines : undefined), h: kind === 'lines' ? 'center' : 'left' };
+      if (!st.fill) delete st.fill;
+      put(r, c, st);
+    }
+  });
+}
 function buildWorkbookParts(model) {
   const { blocks, other, beHeaders, prev, opt } = model;
   const today = opt.today, end = opt.periodEnd, asOf = new Date(opt.periodEnd.getTime() + DAY),
     asOfF = 'DATE(' + asOf.getUTCFullYear() + ',' + (asOf.getUTCMonth() + 1) + ',' + asOf.getUTCDate() + ')', start = periodStart(prev.periodEnd, end);
   const S = Styles(), sst = { list: [], map: {} };
   const pd = Sheet('Pending Data');
-  pd.width(0, 3); pd.width(1, 36.7); pd.width(2, 14); pd.width(3, 12); pd.width(4, 12); pd.width(5, 15); pd.width(6, 15); pd.width(7, 28.4); pd.width(8, 8); pd.width(9, 10); pd.width(10, 18);
+  pd.width(0, 3); pd.width(1, 36.7); pd.width(2, 14); pd.width(3, 17.6); pd.width(4, 14.7); pd.width(5, 15); pd.width(6, 15); pd.width(7, 28.4); pd.width(8, 8); pd.width(9, 10); pd.width(10, 18);
   ['Pending at MoF', 'Pending at IGMH', 'Grand Pending', 'Weekly Clear'].forEach((t, i) => pd.set(0, 2 + i, t, { b: true }));
   pd.set(1, 1, 'USD', { b: true }); pd.set(2, 1, 'MVR', { b: true });
   let r = 3; const pivots = {}, summary = {};
@@ -674,6 +715,7 @@ function buildWorkbookParts(model) {
     pivots[key] = { records: recs, hdr, hdrRow, lastRow, vendors: [...vendorSet].sort(cmp), ages: AGE_LABELS.concat(extraAges), amtCol };
     r += 1;
   }
+  decoratePD(pd);
   pd.freeze = { r: 4 };
   pd.autoFilter = 'B4:K' + (pivots.mvr.lastRow + 1);
 
@@ -747,12 +789,45 @@ function buildWorkbookParts(model) {
     }
     sh.width(0, 43.7); for (let i = 0; i < nAge; i++) sh.width(1 + i, 15.5);
     sh.freeze = { r: top + 2, c: 1 };
+    sh.heights[1] = 26.25; sh.heights[top + 1] = 30;
+    // design: thin borders on the whole table and the total rows; MoF / IGMH / Grand columns blue, Weekly Clear green
+    const tone = a => COLTONE[a] || null;
+    for (let r = top; r < rr; r++) for (let c = 0; c <= nAge; c++) {
+      const row = sh.rows[r] || (sh.rows[r] = {}); const cell = row[c] || (row[c] = { v: null, st: null, f: null });
+      const st = { ...(cell.st || {}), border: true };
+      const t = c > 0 ? tone(ages[c - 1]) : null;
+      if (t && r < prevRow) st.fill = (r <= top + 1 || r === grandRow) ? t[1] : t[0];
+      cell.st = st;
+    }
     const lastCol = colLetter(nAge);
+    const BD = S.dxf('<border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><vertical style="thin"><color indexed="64"/></vertical><horizontal style="thin"><color indexed="64"/></horizontal></border>');
+    const fillDx = rgb => S.dxf('<fill><patternFill patternType="solid"><bgColor rgb="' + rgb + '"/></patternFill></fill>');
+    const fm = [
+      '<pivotArea type="all" dataOnly="0" outline="0" fieldPosition="0"/>',
+      '<pivotArea outline="0" collapsedLevelsAreSubtotals="1" fieldPosition="0"/>',
+      '<pivotArea type="origin" dataOnly="0" labelOnly="1" outline="0" fieldPosition="0"/>',
+      '<pivotArea field="9" type="button" dataOnly="0" labelOnly="1" outline="0" axis="axisCol" fieldPosition="0"/>',
+      '<pivotArea type="topRight" dataOnly="0" labelOnly="1" outline="0" fieldPosition="0"/>',
+      '<pivotArea field="0" type="button" dataOnly="0" labelOnly="1" outline="0" axis="axisRow" fieldPosition="0"/>',
+      '<pivotArea dataOnly="0" labelOnly="1" fieldPosition="0"><references count="1"><reference field="0" count="0"/></references></pivotArea>',
+      '<pivotArea dataOnly="0" labelOnly="1" grandRow="1" outline="0" fieldPosition="0"/>',
+      '<pivotArea dataOnly="0" labelOnly="1" fieldPosition="0"><references count="1"><reference field="9" count="0"/></references></pivotArea>'
+    ].map(a => '<format dxfId="' + BD + '">' + a + '</format>');
+    ages.forEach((a, k) => {
+      const t = tone(a); if (!t) return;
+      const ref = sel => '<references count="1"><reference field="9" count="1"' + (sel ? ' selected="0"' : '') + '>' + (k ? '<x v="' + k + '"/>' : '<x/>') + '</reference></references>';
+      const L = fillDx(t[0]), D = fillDx(t[1]);
+      fm.push('<format dxfId="' + L + '"><pivotArea dataOnly="0" outline="0" fieldPosition="0">' + ref(false) + '</pivotArea></format>',
+        '<format dxfId="' + D + '"><pivotArea dataOnly="0" labelOnly="1" fieldPosition="0">' + ref(false) + '</pivotArea></format>',
+        '<format dxfId="' + D + '"><pivotArea field="9" grandRow="1" outline="0" collapsedLevelsAreSubtotals="1" axis="axisCol" fieldPosition="0">' + ref(true) + '</pivotArea></format>',
+        (k ? '<format dxfId="' + D + '"><pivotArea type="topRight" dataOnly="0" labelOnly="1" outline="0" offset="' + colLetter(k - 1) + '1" fieldPosition="0"/></format>' : ''));
+    });
+    const formats = '<formats count="' + fm.filter(Boolean).length + '">' + fm.join('') + '</formats>';
     const built = buildPivot({
       names: P.hdr, fmt: [0, 0, 14, 14, 4, 4, 0, 0, 0, 0], records: P.records, ageItems: ages, vendorItems,
       dataFld: P.amtCol - 1, dataName: key === 'usd' ? 'USD Pendings' : 'MVR PENDINGS', sheet: 'Pending Data',
       ref: 'B' + (P.hdrRow + 1) + ':K' + (P.lastRow + 1), cacheId: cacheId, tableName: key === 'usd' ? 'USDPivot' : 'MVRPivot',
-      rowOrder: rowOrderV.map(v => vi.get(v)), location: 'A' + (top + 1) + ':' + lastCol + (grandRow + 1), today
+      rowOrder: rowOrderV.map(v => vi.get(v)), location: 'A' + (top + 1) + ':' + lastCol + (grandRow + 1), today, formats
     });
     sh.pivot = { n: cacheId, ...built };
     cacheId++;
@@ -792,7 +867,9 @@ function buildWorkbookParts(model) {
     else if (isNum(v) && (c === 5 || c === 6)) pv.set(r0, c, v, { fmt: NUM });
     else pv.set(r0, c, v);
   }); });
-  pv.width(1, 36.7); pv.width(7, 28.4); for (const c of [2, 3, 4, 5, 6]) pv.width(c, 14);
+  decoratePD(pv);
+  [3, 36.7, 14, 17.6, 14.7, 15, 15, 28.4, 8, 10, 18].forEach((w, c) => pv.width(c, w));
+  pv.freeze = { r: 4 };
 
   const sheets = [pivotSheets.usd, pivotSheets.mvr, pd, op, ws, pv];
   return { sheets, S, sst, summary };
