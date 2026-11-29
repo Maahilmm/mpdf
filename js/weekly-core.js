@@ -276,16 +276,13 @@ async function analyse(JSZip, files, opt) {
   const openSh = files.open.sheet || await files.open.wb.sheet(0, { maxCol: 40 });
   const clrSh = files.cleared.sheet || await files.cleared.wb.sheet(0, { maxCol: 40 });
   const open = readSap(openSh), cleared = readSap(clrSh);
-  // Weekly Clear: leave out HR payroll postings, salary payments, dividend setoffs (matched on Text)
+  // Leave out HR payroll postings, salary lines and dividend setoffs (matched on Text) from both files
   const norm = x => String(x).toLowerCase().replace(/\s+/g, ' ').trim();
   const phrases = (opt.clearExclude || []).map(norm).filter(Boolean);
-  cleared.excluded = [];
-  if (phrases.length) cleared.items = cleared.items.filter(it => {
-    const t = norm(it.text);
-    const hit = phrases.find(p => t.includes(p));
-    if (hit) { cleared.excluded.push({ ...it, phrase: hit }); return false; }
-    return true;
-  });
+  const strip = src => { src.excluded = []; if (!phrases.length) return;
+    src.items = src.items.filter(it => { const t = norm(it.text); const hit = phrases.find(p => t.includes(p));
+      if (hit) { src.excluded.push({ ...it, phrase: hit }); return false; } return true; }); };
+  strip(open); strip(cleared);
   const vendors = await readVendors(files.billentry.wb);
   const be = await readBillEntry(files.billentry.wb);
   const prev = await readPrevReport(files.report.wb);
@@ -293,7 +290,7 @@ async function analyse(JSZip, files, opt) {
   // vendor accounts missing
   const missing = {};
   const chk = (list, src) => { for (const it of list) if (it.acct && !vendors[it.acct]) { const m = missing[it.acct] || (missing[it.acct] = { count: 0, src: new Set() }); m.count++; m.src.add(src); } };
-  chk(open.items, 'Pending'); chk(cleared.items, 'Clearing'); chk(cleared.excluded, 'Clearing (removed lines)');
+  chk(open.items, 'Pending'); chk(open.excluded, 'Pending (removed lines)'); chk(cleared.items, 'Clearing'); chk(cleared.excluded, 'Clearing (removed lines)');
   res.issues.vendors = Object.keys(missing).sort().map(a => ({ acct: a, count: missing[a].count, sources: [...missing[a].src] }));
   // foreign currencies
   const cur = {};
@@ -321,7 +318,7 @@ async function analyse(JSZip, files, opt) {
   res.issues.bills = review; res.issues.noDate = noDate;
   res.data.keptBills = kept;
   res.stats = { openItems: open.items.length, openDropped: open.dropped, clearedItems: cleared.items.length,
-    clearedDropped: cleared.dropped, clearedExcluded: cleared.excluded.length, pendingBills: be.bills.length, keptBills: kept.length,
+    clearedDropped: cleared.dropped, clearedExcluded: cleared.excluded.length, openExcluded: open.excluded.length, pendingBills: be.bills.length, keptBills: kept.length,
     excludedBills: be.bills.length - kept.length - noDate.length };
   if (!prev.usd || !prev.usd.rows.grand || !prev.mvr || !prev.mvr.rows.grand) res.issues.prevWarning = 'Could not find the Grand Total rows in last week\'s USD/MVR sheets.';
   return res;
@@ -355,6 +352,7 @@ function buildModel(an, answers, opt) {
   for (const it of open.items) { const c = classify(it, true); blocks[c.blk].lines.push({ ...it, vendor: c.v, amount: c.amt }); openRows.push({ it, vendor: c.v, blk: c.blk, amount: c.amt, how: how(it, true) }); }
   for (const it of cleared.items) { const c = classify(it, false); const b = blocks[c.blk].clear; b[c.v] = r2((b[c.v] || 0) + c.amt); clearRows.push({ it, vendor: c.v, blk: c.blk, amount: c.amt, how: how(it, false) }); }
   const clearExcluded = (cleared.excluded || []).map(it => ({ it, vendor: vname(it.acct) }));
+  const openExcluded = (open.excluded || []).map(it => ({ it, vendor: vname(it.acct) }));
 
   // bill entry rows (Other Pendings)
   const other = [];
@@ -384,7 +382,7 @@ function buildModel(an, answers, opt) {
     B.grandNames = names;
     B.clearList = Object.keys(B.clear).sort(cmp).map(v => ({ vendor: v, amount: B.clear[v] }));
   }
-  return { blocks, other, beHeaders: be.headers, prev, opt, openRows, clearRows, clearExcluded, openSh: an.data.openSh, clrSh: an.data.clrSh };
+  return { blocks, other, beHeaders: be.headers, prev, opt, openRows, clearRows, clearExcluded, openExcluded, openSh: an.data.openSh, clrSh: an.data.clrSh };
 }
 function sumBy(list, kf, vf, sortAlpha) {
   const order = [], m = {};
@@ -947,6 +945,15 @@ function addPivotSheet(sheets, name, srcName, names, rows, today, tableName) {
   sheets.push(pv); return b.total;
 }
 
+function removedSheet(list, names, title) {
+  const ex = Sheet('Removed lines');
+  ex.set(0, 0, title, { b: true });
+  names.forEach((h, c) => ex.set(1, c, c === 0 ? 'Vendor' : h, { b: true, fill: 'FFD9D9D9' }));
+  list.forEach((x, i) => names.forEach((_, c) => { const v = c === 0 ? x.vendor : x.it.raw[c];
+    if (v !== null && v !== undefined) ex.set(i + 2, c, v, v instanceof Date ? { fmt: DATE } : (isNum(v) && !Number.isInteger(v) ? { fmt: NUM } : null)); }));
+  ex.width(0, 36); ex.freeze = { r: 2 };
+  return ex;
+}
 async function writeWorkingFiles(JSZip, model) {
   const today = model.opt.today, end = model.opt.periodEnd, asOf = new Date(end.getTime() + DAY);
   const out = {};
@@ -966,7 +973,8 @@ async function writeWorkingFiles(JSZip, model) {
     }
     // order like the working file: Sheet1, Sheet2, MVR PIVOT, MVR, USD PIVOT, USD
     const by = n => sheets.find(x => x.name === n);
-    const ordered = ['Sheet1', 'Sheet2', 'MVR PIVOT', 'MVR', 'USD PIVOT', 'USD'].map(by).filter(Boolean);
+    if (model.openExcluded.length) sheets.push(removedSheet(model.openExcluded, names, 'Left out of the pendings (HR payroll postings, salary lines, dividend setoffs)'));
+    const ordered = ['Sheet1', 'Sheet2', 'MVR PIVOT', 'MVR', 'USD PIVOT', 'USD', 'Removed lines'].map(by).filter(Boolean);
     ordered[0].tabSelected = true;
     out.pending = { name: 'Open item till ' + ordinal(asOf.getUTCDate()) + ' ' + MON3[asOf.getUTCMonth()] + '.xlsx',
       data: await packWorkbook(JSZip, ordered, S, sst, 'Pending items'), totals: tot };
@@ -990,14 +998,7 @@ async function writeWorkingFiles(JSZip, model) {
         location: 'A' + start, today, tableName: 'USDCleared' });
       placePivot(us, b); us.pivots = [b.pivot]; tot.usd = b.total; us.autoFilter = null;
     } else if (usd.length) tot.usd = addPivotSheet(sheets, 'USD PIVOT', 'USD', names, usd, today, 'USDCleared');
-    if (model.clearExcluded.length) {
-      const ex = Sheet('Removed lines');
-      ex.set(0, 0, 'Left out of Weekly Clear (HR payroll postings, salary payments, dividend setoffs)', { b: true });
-      names.forEach((h, c) => ex.set(1, c, c === 0 ? 'Vendor' : h, { b: true, fill: 'FFD9D9D9' }));
-      model.clearExcluded.forEach((x, i) => names.forEach((_, c) => { const v = c === 0 ? x.vendor : x.it.raw[c];
-        if (v !== null && v !== undefined) ex.set(i + 2, c, v, v instanceof Date ? { fmt: DATE } : (isNum(v) && !Number.isInteger(v) ? { fmt: NUM } : null)); }));
-      ex.width(0, 36); sheets.push(ex);
-    }
+    if (model.clearExcluded.length) sheets.push(removedSheet(model.clearExcluded, names, 'Left out of Weekly Clear (HR payroll postings, salary lines, dividend setoffs)'));
     const by = n => sheets.find(x => x.name === n);
     const ordered = ['Sheet1', 'MVR PIVOT', 'MVR', 'USD PIVOT', 'USD', 'Removed lines'].map(by).filter(Boolean);
     ordered[0].tabSelected = true;
@@ -1014,7 +1015,7 @@ function defaultPeriodEnd(today) {      // most recent Wednesday before today
 }
 function fileName(end) { return 'Final Pending as of ' + ordinal(end.getUTCDate()) + ' ' + MON3[end.getUTCMonth()] + '.xlsx'; }
 
-const CLEAR_EXCLUDE = ['HR Payroll Posting', 'Salary Payment', 'Dividend Setoff'];
+const CLEAR_EXCLUDE = ['HR Payroll Posting', 'Salary', 'Dividend Setoff'];
 const api = { CLEAR_EXCLUDE, AGE_LABELS, STATUSES, detect, analyse, buildModel, writeXlsx, writeWorkingFiles, matchStatus, defaultPeriodEnd, fileName,
   utcDay, toDate, longDate, dotDate, cleanStr, normAcct, DAY };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WR = api;

@@ -68,7 +68,7 @@ try { localStorage.removeItem('wr.rates'); } catch { /* ignore */ }
 $('#wk-end').value = isoD(WR.defaultPeriodEnd(today));
 $('#wk-arate').value = store.get('ahmedRate', '15.42');
 $('#wk-aacct').value = store.get('ahmedAcct', 'A060835');
-$('#wk-excl').value = store.get('clearExclude', WR.CLEAR_EXCLUDE.join(', '));
+{ let ex = store.get('clearExclude', WR.CLEAR_EXCLUDE.join(', ')); if (ex === 'HR Payroll Posting, Salary Payment, Dividend Setoff') ex = WR.CLEAR_EXCLUDE.join(', '); $('#wk-excl').value = ex; }
 function periodEnd() { const v = $('#wk-end').value; if (!v) return null; const [y, m, d] = v.split('-').map(Number); return WR.utcDay(y, m - 1, d); }
 function showSpan() {
   const e = periodEnd(); if (!e) { $('#wk-span').value = ''; return; }
@@ -104,7 +104,12 @@ const table = (head, rows) => `<div class="table-wrap wk-table"><table class="re
 
 function renderIssues() {
   const I = an.issues, st = an.stats, savedV = store.get('vendorNames', {});
-  let h = `<div class="wk-stats"><span><b>${st.openItems}</b> pending items (${st.openDropped} subtotal rows dropped)</span><span><b>${st.clearedItems}</b> cleared items, <b>${st.clearedExcluded}</b> payroll, salary or dividend setoff lines left out</span><span><b>${st.keptBills}</b> Bill Entry pendings kept, <b>${st.excludedBills}</b> received on or after the period end left out</span></div>`;
+  let h = `<div class="wk-stats"><span><b>${st.openItems}</b> pending items (${st.openDropped} subtotal rows dropped, <b>${st.openExcluded}</b> payroll, salary or dividend setoff lines left out)</span><span><b>${st.clearedItems}</b> cleared items, <b>${st.clearedExcluded}</b> payroll, salary or dividend setoff lines left out</span><span><b>${st.keptBills}</b> Bill Entry pendings kept, <b>${st.excludedBills}</b> received on or after the period end left out</span></div>`;
+  const exo = an.data.open.excluded;
+  if (exo.length) {
+    h += `<details class="wk-box"><summary>Pending lines left out (${exo.length})</summary>` +
+      table(['Account', 'Document', 'Type', 'Amount', 'Currency', 'Text'], exo.map((x) => `<tr><td>${esc(x.acct)}</td><td>${esc(x.docNo)}</td><td>${esc(x.docType)}</td><td class="wk-num">${fmt2(x.amt)}</td><td>${esc(x.cur)}</td><td>${esc(x.text)}</td></tr>`).join('')) + '</details>';
+  }
   const ex = an.data.cleared.excluded;
   if (ex.length) {
     h += `<details class="wk-box"><summary>Cleared lines left out of Weekly Clear (${ex.length})</summary>` +
@@ -180,7 +185,7 @@ $('#wk-build').addEventListener('click', async () => {
     let name = $('#wk-fname').value.trim() || 'Weekly Pending Report.xlsx'; if (!/\.xlsx$/i.test(name)) name += '.xlsx';
     built = { summary: rep.summary, files: [
       { name, data: rep.data, what: 'Weekly report: USD, MVR, Pending Data, Other Pendings, Working Sheet, Previous' },
-      { name: wf.pending.name, data: wf.pending.data, what: 'Pending items: Sheet1, Sheet2, MVR and USD sheets, with pivots' },
+      { name: wf.pending.name, data: wf.pending.data, what: 'Pending items: Sheet1, Sheet2, MVR and USD sheets, with pivots' + (model.openExcluded.length ? ', plus the removed lines' : '') },
       { name: wf.cleared.name, data: wf.cleared.data, what: 'Cleared items: Sheet1, MVR and USD sheets, with pivots' + (model.clearExcluded.length ? ', plus the removed lines' : '') },
     ] };
     renderResult(built.summary);
