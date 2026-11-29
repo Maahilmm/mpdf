@@ -337,6 +337,8 @@ async function analyse(JSZip, files, opt) {
   res.stats = { openItems: open.items.length, openDropped: open.dropped, clearedItems: cleared.items.length,
     clearedDropped: cleared.dropped, clearedExcluded: cleared.excluded.length, openExcluded: open.excluded.length, pendingBills: be.bills.length, keptBills: kept.length,
     excludedBills: be.bills.length - kept.length - noDate.length };
+  if (prev.periodEnd && prev.periodEnd.getTime() >= opt.periodEnd.getTime()) res.issues.periodWarning = 'Last week\'s report ends on ' + dotDate(prev.periodEnd) + ', which is not before the period end you picked (' + dotDate(opt.periodEnd) + '). Check the date, or that you added the right report.';
+  res.period = { start: periodStart(prev.periodEnd, opt.periodEnd), end: opt.periodEnd, prevEnd: prev.periodEnd };
   if (!prev.usd || !prev.usd.rows.grand || !prev.mvr || !prev.mvr.rows.grand) res.issues.prevWarning = 'Could not find the Grand Total rows in last week\'s USD/MVR sheets.';
   return res;
 }
@@ -584,7 +586,7 @@ const NUM = '#,##0.00', DATE = 'm/d/yyyy';
 function buildWorkbookParts(model) {
   const { blocks, other, beHeaders, prev, opt } = model;
   const today = opt.today, end = opt.periodEnd, asOf = new Date(opt.periodEnd.getTime() + DAY),
-    asOfF = 'DATE(' + asOf.getUTCFullYear() + ',' + (asOf.getUTCMonth() + 1) + ',' + asOf.getUTCDate() + ')', start = new Date(end.getTime() - 6 * DAY);
+    asOfF = 'DATE(' + asOf.getUTCFullYear() + ',' + (asOf.getUTCMonth() + 1) + ',' + asOf.getUTCDate() + ')', start = periodStart(prev.periodEnd, end);
   const S = Styles(), sst = { list: [], map: {} };
   const pd = Sheet('Pending Data');
   pd.width(0, 3); pd.width(1, 36.7); pd.width(2, 14); pd.width(3, 12); pd.width(4, 12); pd.width(5, 15); pd.width(6, 15); pd.width(7, 28.4); pd.width(8, 8); pd.width(9, 10); pd.width(10, 18);
@@ -1030,15 +1032,24 @@ async function writeWorkingFiles(JSZip, model) {
   return out;
 }
 
-function defaultPeriodEnd(today) {      // most recent Wednesday before today
+function defaultPeriodEnd(today) {      // the report isn't on a fixed weekday: default to yesterday
   const d = utcDay(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-  let back = (d.getUTCDay() - 3 + 7) % 7; if (back === 0) back = 7;
-  return new Date(d.getTime() - back * DAY);
+  return new Date(d.getTime() - DAY);
+}
+async function analysePrevEnd(wb) {
+  for (const n of ['USD', 'MVR']) {
+    const sh = await wb.sheet(n, { maxCol: 2 }); if (!sh) continue;
+    for (const row of sh.rows.slice(0, 10)) { const m = row && cleanStr(row[0]).match(/TO\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/i); if (m) return utcDay(+m[3], +m[2] - 1, +m[1]); }
+  }
+  return null;
+}
+function periodStart(prevEnd, end) {     // the day after last week's report ended (falls back to 7 days)
+  return prevEnd && prevEnd.getTime() < end.getTime() ? new Date(prevEnd.getTime() + DAY) : new Date(end.getTime() - 6 * DAY);
 }
 function fileName(end) { return 'Final Pending as of ' + ordinal(end.getUTCDate()) + ' ' + MON3[end.getUTCMonth()] + '.xlsx'; }
 
 const CLEAR_EXCLUDE = ['HR Payroll Posting', 'Dividend Setoff'];
-const api = { CLEAR_EXCLUDE, AGE_LABELS, STATUSES, detect, analyse, buildModel, writeXlsx, writeWorkingFiles, matchStatus, defaultPeriodEnd, fileName,
+const api = { CLEAR_EXCLUDE, AGE_LABELS, STATUSES, detect, analyse, analysePrevEnd, buildModel, periodStart, writeXlsx, writeWorkingFiles, matchStatus, defaultPeriodEnd, fileName,
   utcDay, toDate, longDate, dotDate, cleanStr, normAcct, DAY };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WR = api;
 })(typeof self !== 'undefined' ? self : this);

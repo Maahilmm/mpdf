@@ -44,6 +44,7 @@ async function addFiles(list, forced) {
       if (k === 'unknown') { showMsg('#wk-m1', `${file.name}: this doesn't look like any of the four files.`, true); continue; }
       if (forced && det.kind !== forced && det.kind !== 'unknown') showMsg('#wk-m1', `${file.name} looks like the ${SLOTS.find((s) => s.k === det.kind).t} file. It was put in the slot you chose anyway.`, false);
       files[k] = { name: file.name, det };
+      if (k === 'report') { try { files[k].prevEnd = await WR.analysePrevEnd(det.wb); } catch { /* ignore */ } showSpan(); }
     } catch (e) {
       if (forced) files[forced] = { name: file.name, error: 'Could not read this file' };
       showMsg('#wk-m1', `${file.name}: ${e.message}`, true);
@@ -73,8 +74,9 @@ $('#wk-excl').value = store.get('removeText', WR.CLEAR_EXCLUDE.join(', '));
 function periodEnd() { const v = $('#wk-end').value; if (!v) return null; const [y, m, d] = v.split('-').map(Number); return WR.utcDay(y, m - 1, d); }
 function showSpan() {
   const e = periodEnd(); if (!e) { $('#wk-span').value = ''; return; }
-  const s = new Date(e.getTime() - 6 * WR.DAY);
-  $('#wk-span').value = WR.dotDate(s) + ' to ' + WR.dotDate(e) + ', aged at ' + WR.dotDate(new Date(e.getTime() + WR.DAY));
+  const pe = files.report && files.report.prevEnd;
+  const s = WR.periodStart(pe, e);
+  $('#wk-span').value = WR.dotDate(s) + ' to ' + WR.dotDate(e) + ', aged at ' + WR.dotDate(new Date(e.getTime() + WR.DAY)) + (pe ? '' : ' (start comes from last week\'s report)');
   $('#wk-fname').value = WR.fileName(e);
 }
 $('#wk-end').addEventListener('change', () => { showSpan(); resetLater(); });
@@ -120,6 +122,7 @@ function renderIssues() {
     h += `<details class="wk-box"><summary>Cleared lines left out of Weekly Clear (${ex.length})</summary>` +
       table(['Account', 'Document', 'Type', 'Amount', 'Currency', 'Text'], ex.map((x) => `<tr><td>${esc(x.acct)}</td><td>${esc(x.docNo)}</td><td>${esc(x.docType)}</td><td class="wk-num">${fmt2(x.amt)}</td><td>${esc(x.cur)}</td><td>${esc(x.text)}</td></tr>`).join('')) + '</details>';
   }
+  if (I.periodWarning) h += `<div class="warn wk-bad"><p>${esc(I.periodWarning)}</p></div>`;
   const P = an.data.prev;
   if (P && P.mvr && P.usd && P.mvr.rows.grand) {
     const g = (k) => fmt2((P[k].rows.grand || {})['Grand Pending']);
