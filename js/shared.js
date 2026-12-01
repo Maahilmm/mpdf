@@ -128,6 +128,7 @@ function setZoom(z) {
 }
 
 function initViewer() {
+  if (!$('#viewer')) return;                           // pages without the PDF viewer
   $$('.viewer-tools [data-z]').forEach((b) => b.addEventListener('click', () => {
     const z = b.dataset.z;
     if (z === 'in') setZoom(viewer.zoom * 1.25);
@@ -211,7 +212,9 @@ const TITLES = {
 };
 
 function showTool() {
-  const t = (location.hash.slice(1) || 'invoices');
+  const page = document.body.dataset.page;               // a tool with its own page (weekly)
+  const t = page || location.hash.slice(1) || 'invoices';
+  if (!page && t === 'weekly') { location.replace('/weekly/'); return; }
   const tool = TITLES[t] ? t : 'invoices';
   document.body.dataset.tool = tool;
   $$('[data-tool-panel]').forEach((p) => (p.hidden = p.dataset.toolPanel !== tool));

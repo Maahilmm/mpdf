@@ -1,6 +1,6 @@
 // Weekly pendings report: four Excel files in → weekly report + worked Pending and Clearing files out.
 // The processing lives in weekly-core.js (window.WR); this file is the page.
-import { $, $$, esc, fmtSize, saveBlob, wireDropZone, onPageDrop } from './shared.js';
+import { $, $$, esc, fmtSize, saveBlob, wireDropZone, onPageDrop } from '../js/shared.js';
 
 const WR = window.WR, JSZip = window.JSZip;
 const store = {

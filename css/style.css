@@ -340,3 +340,11 @@ details.wk-box summary { cursor: pointer; font-weight: 600; margin-bottom: 10px;
 .ic-tag { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 12px; font-weight: 700; background: var(--paper); color: var(--muted); }
 .ic-tag.warn { background: #fff1ee; color: var(--accent-ink); }
 .ic-copy { margin-left: 8px; }
+
+/* ---------- Weekly report password gate ---------- */
+.lock-card { max-width: 440px; }
+.lock-form { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.lock-form input[type=password] { width: 100%; padding: 12px 14px; font: inherit; border: 1.5px solid #cfc9bc; border-radius: 10px; background: #fff; }
+.lock-form input[type=password]:focus { outline: none; border-color: var(--ink); }
+.lock-err { margin: 0; color: #b42318; font-weight: 600; }
+.foot a { color: inherit; }
