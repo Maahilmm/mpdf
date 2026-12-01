@@ -210,12 +210,13 @@ const TITLES = {
   weekly: 'mpdf — weekly pendings report',
   check: 'mpdf — invoice check',
   fines: 'mpdf — fine calculator',
+  agreements: 'mpdf — agreements',
 };
 
 function showTool() {
   const page = document.body.dataset.page;               // a tool with its own page (weekly)
   const t = page || location.hash.slice(1) || 'invoices';
-  if (!page && (t === 'weekly' || t === 'fines')) { location.replace(`/${t}/`); return; }
+  if (!page && (t === 'weekly' || t === 'fines' || t === 'agreements')) { location.replace(`/${t}/`); return; }
   const tool = TITLES[t] ? t : 'invoices';
   document.body.dataset.tool = tool;
   $$('[data-tool-panel]').forEach((p) => (p.hidden = p.dataset.toolPanel !== tool));

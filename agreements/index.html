@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mpdf — agreements</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-page="agreements">
+  <header class="top">
+    <a class="brand" href="/#invoices" aria-label="mpdf home"><span class="mark">m</span></a>
+    <nav class="tabs" aria-label="Tools">
+      <a href="/#invoices" data-tab="invoices">Invoice sets</a>
+      <a href="/#split" data-tab="split">Split PDF</a>
+      <a href="/#images" data-tab="images">JPG to PDF</a>
+      <a href="/weekly/" data-tab="weekly">Weekly report</a>
+      <a href="/#check" data-tab="check">Invoice check</a>
+      <a href="/fines/" data-tab="fines">Fine calculator</a>
+      <a href="/agreements/" data-tab="agreements">Agreements</a>
+    </nav>
+    <span class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/></svg>Details are private</span>
+  </header>
+
+  <main>
+   <div data-tool-panel="agreements">
+    <section class="hero">
+      <h1>Type a number.<br><em>Get the agreement.</em></h1>
+      <p>Search by agreement number (like 2026/66) or vendor to see the end date, delivery period and, for rate contracts, the rates from the Annex.</p>
+    </section>
+
+    <section class="step">
+      <div class="ag-searchrow">
+        <input type="search" id="ag-q" class="ag-q" placeholder="Agreement number, e.g. 2026/66, or vendor" aria-label="Search agreements" autocomplete="off" autofocus>
+        <span class="fn-sync" id="ag-sync"></span>
+      </div>
+      <form class="fn-unlock" id="ag-unlock" method="post" action="/agreements/login" hidden>
+        <span>Agreement details are private. Enter the password to see them.</span>
+        <input type="password" name="password" autocomplete="current-password" aria-label="Password" required>
+        <button type="submit" class="ghost">Unlock</button>
+      </form>
+      <div id="ag-results"></div>
+    </section>
+
+    <section class="step" id="ag-detail" hidden></section>
+
+    <section class="step" id="ag-import-sec" hidden>
+      <details>
+        <summary><strong>Import agreements</strong> <span class="hint" id="ag-total"></span></summary>
+        <p class="hint">Choose the agreements file (.json) you were given. Agreements already here are updated by their number; new ones are added.</p>
+        <div class="ag-import">
+          <input type="file" id="ag-file" accept=".json,application/json">
+          <label class="ag-check"><input type="checkbox" id="ag-replace"> Replace everything (delete agreements not in the file)</label>
+          <button type="button" class="primary" id="ag-import" disabled>Import</button>
+        </div>
+        <div id="ag-imsg"></div>
+      </details>
+    </section>
+   </div>
+  </main>
+
+  <footer class="foot">
+    <span>mpdf · agreement details are stored in your own Cloudflare account and need the password. · <a href="/agreements/logout">Lock</a></span>
+  </footer>
+
+  <script type="module" src="/agreements/main.js"></script>
+</body>
+</html>

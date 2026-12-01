@@ -18,6 +18,7 @@
       <a href="/weekly/" data-tab="weekly">Weekly report</a>
       <a href="/#check" data-tab="check">Invoice check</a>
       <a href="/fines/" data-tab="fines">Fine calculator</a>
+      <a href="/agreements/" data-tab="agreements">Agreements</a>
     </nav>
     <span class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/></svg>Saved list is private</span>
   </header>
@@ -34,12 +35,12 @@
       <form id="fn-form" class="fn-form" autocomplete="off">
         <label class="wk-fld fn-vendor">Vendor<input id="fn-vendor" list="fn-vendors" placeholder="MEDTECH MALDIVES"></label>
         <label class="wk-fld">PO number<input id="fn-po" inputmode="numeric" placeholder="1166258004"></label>
-        <label class="wk-fld">AGR number<input id="fn-agr" list="fn-agrs" placeholder="AGR-PR/2025/181"></label>
+        <div class="wk-fld fn-agrbox"><label for="fn-agr">AGR number</label><input id="fn-agr" placeholder="Search, e.g. 2026/66" role="combobox" aria-expanded="false" aria-controls="fn-agr-dd" aria-autocomplete="list"><div class="fn-dd" id="fn-agr-dd" role="listbox" hidden></div><span class="fn-agrhint" id="fn-agr-hint"></span></div>
         <label class="wk-fld">Mailing date<input type="date" id="fn-mailed"></label>
         <label class="wk-fld">Received date<input type="date" id="fn-received"></label>
         <div class="wk-fld">Delivery period<div class="fn-pair"><input id="fn-period" inputmode="decimal" placeholder="12" aria-label="Delivery period"><select id="fn-unit" aria-label="Unit"><option value="days">days</option><option value="weeks">weeks</option><option value="hrs">hrs</option><option value="months">months</option></select></div></div>
         <div class="wk-fld">Invoice total<div class="fn-pair"><input id="fn-total" inputmode="decimal" placeholder="0.00" aria-label="Invoice total"><select id="fn-cur" aria-label="Currency"><option>MVR</option><option>USD</option></select></div></div>
-        <datalist id="fn-vendors"></datalist><datalist id="fn-agrs"></datalist>
+        <datalist id="fn-vendors"></datalist>
       </form>
       <div id="fn-dup"></div>
       <div id="fn-work" class="fn-work"></div>
