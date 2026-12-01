@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "include": ["/weekly", "/weekly/*", "/fines", "/fines/*"],
+  "exclude": []
+}

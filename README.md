@@ -8,6 +8,7 @@ Free PDF tools that run entirely in the browser — no files are uploaded anywhe
 
 - **Weekly report** (`/weekly/`, password-protected) — builds the IGMH weekly pendings report from four Excel files (Pending items, Cleared items, Bill Entry, last week's report): the weekly report with real MVR/USD pivot tables, plus the worked Pending and Clearing files. Asks for missing vendor names, exchange rates and Bill Entry gaps before building.
 - **Invoice check** (`#check`) — upload one invoice PDF (invoice + delivery note + PO) and the SAP screenshots. Checks invoice quantities against the delivery note (flags partial deliveries and whether the unit price matches the PO), invoice prices against the PO, and the SAP lines against the invoice: missing items, wrong quantities and wrong unit prices, with the SAP item number. Scanned pages and screenshots are read with Tesseract OCR in the browser; nothing is uploaded.
+- **Fine calculator** (`/fines/`, password-protected) — late-delivery fine from the mailing date, received date, delivery period and invoice total: days late × 0.005 × invoice total, adjusted to 15% of the invoice total from 31 days late. Writes the delivery-extension email (copies into Outlook with the bold parts) for one or more POs. Saved POs sync between devices and it warns when the same PO, AGR, mailing and received dates are entered again.
 
 The PDF tools have a thumbnail grid and a zoomable preview, and accepts files dropped anywhere on the page.
 
@@ -40,6 +41,8 @@ Code: `js/shared.js` (viewer, downloads, tabs), `js/core.js` (pure logic, tested
 
 Libraries (bundled in `vendor/`): pdf-lib 1.17.1, pdf.js 6.2, JSZip 3.10.
 
-## Weekly report password
+## Password and sync
 
-`/weekly/` is behind a password gate (`functions/weekly/_middleware.js`, a Cloudflare Pages Function). Set the password in Cloudflare: Pages project → Settings → Variables and Secrets → add an encrypted secret `WEEKLY_PASSWORD` (Production and Preview), then redeploy. Until it is set the page stays locked. A browser stays unlocked for 30 days or until **Lock** (footer) is pressed; changing the password signs out every browser.
+`/weekly/` and `/fines/` are behind one password gate (`functions/_middleware.js`, a Cloudflare Pages Function; `_routes.json` makes it run only for those paths). Set the password in Cloudflare: Pages project → Settings → Variables and Secrets → add an encrypted secret `WEEKLY_PASSWORD` (Production and Preview), then redeploy. Until it is set the page stays locked. A browser stays unlocked for 30 days or until **Lock** (footer) is pressed; changing the password signs out every browser.
+
+Saved fines are stored in Cloudflare D1 (`functions/fines/api/entries.js`). Create a D1 database (Storage & Databases → D1) and bind it to the Pages project as `FINES_DB` (Settings → Bindings → D1 database), for Production and Preview. The table is created on first use. Without it the calculator still works, saving on that device only.

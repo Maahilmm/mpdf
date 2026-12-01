@@ -348,3 +348,52 @@ details.wk-box summary { cursor: pointer; font-weight: 600; margin-bottom: 10px;
 .lock-form input[type=password]:focus { outline: none; border-color: var(--ink); }
 .lock-err { margin: 0; color: #b42318; font-weight: 600; }
 .foot a { color: inherit; }
+
+/* ---------- Fine calculator ---------- */
+.fn-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+.fn-form .fn-vendor { grid-column: span 1; }
+.fn-form > *, .fn-form input, .fn-pair select { min-width: 0; box-sizing: border-box; }
+.fn-form input[type=date] { width: 100%; }
+.fn-form .wk-fld input { width: 100%; }
+.fn-pair { display: flex; gap: 6px; }
+.fn-pair input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; color: var(--ink); background: #fff; min-height: 44px; }
+.fn-pair select { padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; color: var(--ink); background: #fff; min-height: 44px; }
+.fn-pair input:focus, .fn-pair select:focus, .fn-listbar input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.fn-work { margin-top: 20px; padding: 16px 18px; background: #fbfaf7; border: 1px solid var(--line); border-radius: 12px; font-variant-numeric: tabular-nums; }
+.fn-work .hint { margin: 0; }
+.fn-row { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 15px; }
+.fn-row > span:first-child { color: var(--muted); }
+.fn-result { margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--line); text-align: right; }
+.fn-result.ok { color: #1a7f4b; font-weight: 600; text-align: left; }
+.fn-calc { font-size: 17px; }
+.fn-calc b { font-size: 22px; }
+.fn-calc.before { color: var(--muted); font-size: 15px; }
+.fn-calc.before b { font-size: 15px; }
+.fn-adj { margin: 6px 0 2px; font-weight: 700; color: var(--accent-ink); }
+.fn-dup { margin-top: 16px; padding: 12px 14px; background: #fff4e5; border: 1px solid #f3c98b; border-radius: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fn-warn { padding: 10px 14px; background: #fff4e5; border: 1px solid #f3c98b; border-radius: 10px; }
+.fn-actions { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.step-head .fn-sync { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); }
+.fn-sync.ok::before { content: '● '; color: #1a7f4b; }
+.fn-sync.warn { color: #9a5b00; }
+.fn-listbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.fn-listbar input { flex: 1; max-width: 360px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; background: #fff; }
+.fn-table td:first-child { width: 48px; text-align: center; }
+.fn-table input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+.fn-table tr.sel td { background: #fdf3ef; }
+.fn-num { text-align: right !important; white-space: nowrap; }
+.fn-acts { white-space: nowrap; text-align: right; }
+.fn-acts .ghost + .ghost { margin-left: 6px; }
+.fn-subj { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.fn-mail { padding: 18px 20px; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+.fn-mail ul { padding-left: 22px; }
+@media (max-width: 720px) {
+  .fn-form { grid-template-columns: 1fr 1fr; }
+  .fn-form .fn-vendor { grid-column: span 2; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs a { flex: 0 0 auto; padding: 8px 10px; }
+  .fn-result { text-align: left; }
+  .step-head:has(.fn-sync) { flex-wrap: wrap; }
+  .step-head .fn-sync { margin-left: 0; width: 100%; }
+  .fn-pair select { padding: 0 6px; }
+}
