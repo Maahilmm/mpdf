@@ -7,6 +7,7 @@ Free PDF tools that run entirely in the browser — no files are uploaded anywhe
 - **JPG to PDF** (`#images`) — JPG/PNG/WebP to PDF with reorder, rotate, page size (A4 / Letter / same as image), orientation, margin, merge or one PDF per image. Phone-photo rotation (EXIF) is respected; untouched JPG/PNG files are embedded without re-compressing.
 
 - **Weekly report** (`#weekly`) — builds the IGMH weekly pendings report from four Excel files (Pending items, Cleared items, Bill Entry, last week's report): the weekly report with real MVR/USD pivot tables, plus the worked Pending and Clearing files. Asks for missing vendor names, exchange rates and Bill Entry gaps before building.
+- **Invoice check** (`#check`) — upload one invoice PDF (invoice + delivery note + PO) and the SAP screenshots. Checks invoice quantities against the delivery note (flags partial deliveries and whether the unit price matches the PO), invoice prices against the PO, and the SAP lines against the invoice: missing items, wrong quantities and wrong unit prices, with the SAP item number. Scanned pages and screenshots are read with Tesseract OCR in the browser; nothing is uploaded.
 
 The PDF tools have a thumbnail grid and a zoomable preview, and accepts files dropped anywhere on the page.
 
@@ -35,6 +36,6 @@ python3 -m http.server 8000
 ```
 then open http://localhost:8000
 
-Code: `js/shared.js` (viewer, downloads, tabs), `js/core.js` (pure logic, tested in Node), `js/app.js` / `js/split.js` / `js/images.js` / `js/weekly.js` (one per tool). The weekly report's Excel reading and writing (including the pivot tables) is in `js/weekly-core.js`.
+Code: `js/shared.js` (viewer, downloads, tabs), `js/core.js` (pure logic, tested in Node), `js/app.js` / `js/split.js` / `js/images.js` / `js/weekly.js` / `js/invcheck.js` (one per tool). The weekly report's Excel reading and writing (including the pivot tables) is in `js/weekly-core.js`. The invoice check's parsing and matching is in `js/invcheck-core.js`; OCR runs in `js/ocr-worker.js` using the Tesseract build in `vendor/tesseract/`.
 
 Libraries (bundled in `vendor/`): pdf-lib 1.17.1, pdf.js 6.2, JSZip 3.10.

@@ -207,6 +207,7 @@ const TITLES = {
   split: 'mpdf — split PDF',
   images: 'mpdf — JPG / PNG to PDF',
   weekly: 'mpdf — weekly pendings report',
+  check: 'mpdf — invoice check',
 };
 
 function showTool() {
