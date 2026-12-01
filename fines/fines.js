@@ -1,6 +1,8 @@
 // Fine calculator page: form, working, saved POs (synced), email text.
 import { $, esc } from '../js/shared.js';
 import { calc, email, findDuplicate, fmtDate, money, num, periodText, RATE } from './fines-core.js';
+import { agrId, agrStatus, searchAgreements } from '../agreements/agreements-core.js';
+import { fetchAgreements, periodLabel, statusChip } from '../agreements/agreements-client.js';
 
 const API = '/fines/api/entries';
 const store = {
@@ -124,9 +126,7 @@ function renderList() {
   if (location.hash === '#wrong-password' && !$('#fn-unlock').hidden && !$('#fn-unlock .lock-err')) $('#fn-unlock').insertAdjacentHTML('afterbegin', '<strong class="lock-err">Wrong password.</strong>');
 
   const vendors = [...new Set(state.entries.map((e) => e.vendor).filter(Boolean))];
-  const agrs = [...new Set(state.entries.map((e) => e.agr).filter(Boolean))];
   $('#fn-vendors').innerHTML = vendors.map((v) => `<option value="${esc(v)}">`).join('');
-  $('#fn-agrs').innerHTML = agrs.map((v) => `<option value="${esc(v)}">`).join('');
 
   const q = state.query.trim().toLowerCase();
   const list = state.entries.filter((e) => !q || [e.po, e.agr, e.vendor].some((s) => (s || '').toLowerCase().includes(q)));
@@ -212,6 +212,72 @@ async function sync() {
   if (again) { again = false; sync(); }
 }
 
+/* ---------------- AGR dropdown (agreements, or AGRs used before) ---------------- */
+
+const agr = { list: [], hits: [], at: -1 };
+const dd = $('#fn-agr-dd');
+
+function agrSource() {
+  if (agr.list.length) return agr.list;
+  // Not unlocked or no agreements imported yet: offer the AGR numbers used in saved POs.
+  const seen = new Map();
+  for (const e of state.entries) if (e.agr && !seen.has(agrId(e.agr))) seen.set(agrId(e.agr), { number: e.agr, vendor: e.vendor, period: e.periodN ? { n: e.periodN, unit: e.periodUnit } : null, saved: true });
+  return [...seen.values()];
+}
+
+function showDD() {
+  agr.hits = searchAgreements(agrSource(), F.agr.value, 8);
+  agr.at = agr.hits.length ? 0 : -1;
+  if (!agr.hits.length) { hideDD(); return; }
+  dd.innerHTML = agr.hits.map((a, i) => `<div class="fn-ddi${i === agr.at ? ' on' : ''}" role="option" data-i="${i}"><strong>${esc(a.number)}</strong><span>${esc(a.vendor || '')}</span><span class="hint">${a.period ? esc(periodLabel(a.period)) : ''}</span>${a.saved ? '' : statusChip(a.end)}</div>`).join('');
+  dd.hidden = false; F.agr.setAttribute('aria-expanded', 'true');
+}
+function hideDD() { dd.hidden = true; F.agr.setAttribute('aria-expanded', 'false'); }
+function moveDD(d) {
+  if (dd.hidden) return showDD();
+  agr.at = (agr.at + d + agr.hits.length) % agr.hits.length;
+  [...dd.children].forEach((el, i) => el.classList.toggle('on', i === agr.at));
+  dd.children[agr.at]?.scrollIntoView({ block: 'nearest' });
+}
+
+function pickAgr(a) {
+  F.agr.value = a.number;
+  if (a.vendor && !F.vendor.value.trim()) F.vendor.value = a.vendor;
+  if (a.period?.n && a.period?.unit) { F.periodN.value = a.period.n; F.periodUnit.value = a.period.unit; }
+  hideDD(); renderForm(); agrHint();
+}
+
+function agrHint() {
+  const a = agr.list.find((x) => agrId(x.number) === agrId(F.agr.value));
+  const el = $('#fn-agr-hint');
+  if (!a) { el.innerHTML = ''; return; }
+  const st = agrStatus(a.end);
+  el.innerHTML = `${a.vendor ? esc(a.vendor) + ' · ' : ''}delivery ${esc(periodLabel(a.period))}${a.end ? ` · ends ${fmtDate(a.end)}` : ''} ${st ? statusChip(a.end) : ''} · <a href="/agreements/#${encodeURIComponent(a.number)}">details</a>`;
+}
+
+F.agr.addEventListener('focus', showDD);
+F.agr.addEventListener('input', () => { showDD(); agrHint(); });
+F.agr.addEventListener('blur', () => setTimeout(hideDD, 150));
+F.agr.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); moveDD(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); moveDD(-1); }
+  else if (e.key === 'Enter' && !dd.hidden && agr.hits[agr.at]) { e.preventDefault(); e.stopPropagation(); pickAgr(agr.hits[agr.at]); }
+  else if (e.key === 'Escape') hideDD();
+});
+dd.addEventListener('mousedown', (e) => { const el = e.target.closest('[data-i]'); if (el) { e.preventDefault(); pickAgr(agr.hits[+el.dataset.i]); } });
+
+async function loadAgreements() {
+  const r = await fetchAgreements();
+  agr.list = r.list;
+  const want = new URLSearchParams(location.search).get('agr');            // from "Use in Fine calculator"
+  if (want) {
+    const a = agr.list.find((x) => agrId(x.number) === agrId(want)) || { number: want };
+    if (!F.agr.value) pickAgr(a);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
+  agrHint();
+}
+
 /* ---------------- Wiring ---------------- */
 
 function renderAll() { renderForm(); renderList(); renderEmail(); }
@@ -241,9 +307,10 @@ document.addEventListener('click', (ev) => {
 });
 
 // Pick up changes made on other devices when coming back to the page.
-document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { sync(); if (!agr.list.length) loadAgreements(); } });
 window.addEventListener('online', sync);
 
 fillForm(null);
 renderAll();
 sync();
+loadAgreements();

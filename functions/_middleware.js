@@ -1,7 +1,8 @@
 // Password gate (Cloudflare Pages Function). _routes.json makes it run only
-// for the weekly report (/weekly/*) and for the Fine calculator's saved list
-// (/fines/api/*, plus /fines/login and /fines/logout). The Fine calculator page
-// itself is open to everyone; only syncing the saved list needs the password.
+// for the weekly report (/weekly/*) and for the data behind the Fine calculator
+// and Agreements pages (/fines/api/*, /agreements/api/*, plus their /login and
+// /logout). Those two pages are open to everyone; only their data needs the
+// password.
 //
 // The password is the WEEKLY_PASSWORD environment variable, set as an
 // encrypted secret in Cloudflare (Pages project → Settings → Variables and
@@ -9,7 +10,8 @@
 // locked. Changing the password signs out every browser.
 
 const COOKIE = 'mpdf_session';
-const SECTIONS = { '/weekly': 'Weekly report', '/fines': 'Fine calculator' };
+const SECTIONS = { '/weekly': 'Weekly report', '/fines': 'Fine calculator', '/agreements': 'Agreements' };
+const OPEN_PAGES = new Set(['/fines', '/agreements']);          // page open, /api/ private
 const DAYS = 30;
 const enc = new TextEncoder();
 
@@ -73,6 +75,7 @@ function page(base, body, status, extra = {}) {
       ${tab('/weekly/', 'Weekly report')}
       ${tab('/#check', 'Invoice check')}
       ${tab('/fines/', 'Fine calculator')}
+      ${tab('/agreements/', 'Agreements')}
     </nav>
   </header>
   <main>
@@ -100,7 +103,7 @@ export async function onRequest({ request, env, next }) {
   const pw = env.WEEKLY_PASSWORD;
   const isApi = url.pathname.startsWith(base + '/api/');
   const isAuth = url.pathname === base + '/login' || url.pathname === base + '/logout';
-  if (base === '/fines' && !isApi && !isAuth) return next();     // the Fine calculator page is open; only its saved list is private
+  if (OPEN_PAGES.has(base) && !isApi && !isAuth) return next();  // open page; only its data is private
 
   if (!pw) return isApi ? json({ error: 'locked' }, 503) : page(base, '<p>The password has not been set up yet. Add a <code>WEEKLY_PASSWORD</code> secret to the Cloudflare Pages project, then redeploy.</p>', 503);
 
@@ -120,7 +123,7 @@ export async function onRequest({ request, env, next }) {
       return new Response(null, { status: 303, headers: { Location: base + '/', 'Set-Cookie': cookie(await makeToken(pw, exp), DAYS * 86400), ...SECURITY } });
     }
     await new Promise((r) => setTimeout(r, 1000));               // slow down guessing
-    if (base === '/fines') return new Response(null, { status: 303, headers: { Location: '/fines/#wrong-password', ...SECURITY } });
+    if (OPEN_PAGES.has(base)) return new Response(null, { status: 303, headers: { Location: base + '/#wrong-password', ...SECURITY } });
     return page(base, loginForm(base, 'Wrong password.'), 401);
   }
 

@@ -400,3 +400,51 @@ details.wk-box summary { cursor: pointer; font-weight: 600; margin-bottom: 10px;
   .step-head .fn-sync { margin-left: 0; width: 100%; }
   .fn-pair select { padding: 0 6px; }
 }
+
+/* ---------- AGR dropdown (Fine calculator) ---------- */
+.fn-agrbox { position: relative; }
+.fn-agrbox input { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; color: var(--ink); background: #fff; min-height: 44px; width: 100%; }
+.fn-agrbox input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.fn-dd { position: absolute; z-index: 20; top: calc(100% - 18px); left: 0; right: 0; max-height: 320px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.14); font-weight: 400; }
+.fn-dd[hidden] { display: none; }
+.fn-ddi { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 9px 12px; cursor: pointer; color: var(--ink); font-size: 14px; border-bottom: 1px solid var(--line); }
+.fn-ddi:last-child { border-bottom: 0; }
+.fn-ddi.on, .fn-ddi:hover { background: #fdf3ef; }
+.fn-ddi span { color: var(--muted); }
+.fn-agrhint { min-height: 18px; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.fn-agrhint a { color: var(--accent-ink); }
+
+/* ---------- Agreements ---------- */
+.ag-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; vertical-align: middle; }
+.ag-chip.active { background: #e3f4ea; color: #1a7f4b; }
+.ag-chip.ending { background: #fff1d6; color: #9a5b00; }
+.ag-chip.ended { background: #fde4e0; color: #b42318; }
+.ag-searchrow { display: flex; align-items: center; gap: 14px; }
+.ag-q { flex: 1; padding: 16px 18px; font: inherit; font-size: 20px; font-weight: 600; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; min-width: 0; }
+.ag-q:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.ag-searchrow .fn-sync { margin-left: 0; white-space: nowrap; }
+#ag-results { margin-top: 14px; }
+#ag-results .hint { margin: 0; }
+.ag-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; max-height: 420px; overflow-y: auto; }
+.ag-item { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); background: #fff; text-align: left; cursor: pointer; font-size: 15px; }
+.ag-item:last-child { border-bottom: 0; }
+.ag-item:hover, .ag-item.on { background: #fdf3ef; }
+.ag-item span { color: var(--muted); }
+.ag-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ag-head h2 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+.ag-head p { margin: 4px 0 0; color: var(--muted); }
+.ag-use { text-decoration: none; color: var(--ink); font-weight: 600; padding: 8px 14px; }
+.ag-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 18px 0; }
+.ag-kv { padding: 12px 14px; background: #fbfaf7; border: 1px solid var(--line); border-radius: 12px; }
+.ag-kv > span { display: block; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
+.ag-kv > div { font-size: 16px; font-weight: 600; }
+.ag-kv .hint { font-weight: 400; font-size: 13px; margin-top: 2px; }
+.ag-flags ul { margin: 6px 0 0; padding-left: 20px; }
+.ag-rhead { flex-wrap: wrap; margin-top: 8px; }
+.ag-rhead input { padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 14px; }
+.ag-rtable td:first-child { width: 36px; }
+.ag-import { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 10px 0; }
+.ag-check { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+#ag-import-sec summary { cursor: pointer; }
+.fn-ok { color: #1a7f4b; font-weight: 600; }
+@media (max-width: 720px) { .ag-searchrow { flex-direction: column; align-items: stretch; } .ag-q { font-size: 17px; } }
