@@ -65,7 +65,7 @@ function page(base, body, status, extra = {}) {
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="/#invoices"><span class="mark">m</span>pdf</a>
+    <a class="brand" href="/#invoices" aria-label="mpdf home"><span class="mark">m</span></a>
     <nav class="tabs" aria-label="Tools">
       ${tab('/#invoices', 'Invoice sets')}
       ${tab('/#split', 'Split PDF')}
