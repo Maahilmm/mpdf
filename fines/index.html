@@ -19,7 +19,7 @@
       <a href="/#check" data-tab="check">Invoice check</a>
       <a href="/fines/" data-tab="fines">Fine calculator</a>
     </nav>
-    <span class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/></svg>Password protected</span>
+    <span class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/></svg>Saved list is private</span>
   </header>
 
   <main>
@@ -51,6 +51,11 @@
 
     <section class="step">
       <div class="step-head"><span class="num">2</span><h2>Saved POs</h2><span class="fn-sync" id="fn-sync"></span></div>
+      <form class="fn-unlock" id="fn-unlock" method="post" action="/fines/login" hidden>
+        <span>Your saved list is private. Enter the password to sync it with your other devices.</span>
+        <input type="password" name="password" autocomplete="current-password" aria-label="Password" required>
+        <button type="submit" class="ghost">Unlock</button>
+      </form>
       <div class="fn-listbar"><input type="search" id="fn-search" placeholder="Search PO, AGR or vendor" aria-label="Search saved POs"><span class="hint" id="fn-count"></span></div>
       <div id="fn-list"></div>
     </section>

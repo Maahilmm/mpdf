@@ -1,6 +1,7 @@
-// Password gate for the private pages, /weekly/* and /fines/* (Cloudflare
-// Pages Function). _routes.json makes it run only for those paths; every other
-// page is served as a plain static file.
+// Password gate (Cloudflare Pages Function). _routes.json makes it run only
+// for the weekly report (/weekly/*) and for the Fine calculator's saved list
+// (/fines/api/*, plus /fines/login and /fines/logout). The Fine calculator page
+// itself is open to everyone; only syncing the saved list needs the password.
 //
 // The password is the WEEKLY_PASSWORD environment variable, set as an
 // encrypted secret in Cloudflare (Pages project → Settings → Variables and
@@ -98,6 +99,8 @@ export async function onRequest({ request, env, next }) {
   if (!base) return next();
   const pw = env.WEEKLY_PASSWORD;
   const isApi = url.pathname.startsWith(base + '/api/');
+  const isAuth = url.pathname === base + '/login' || url.pathname === base + '/logout';
+  if (base === '/fines' && !isApi && !isAuth) return next();     // the Fine calculator page is open; only its saved list is private
 
   if (!pw) return isApi ? json({ error: 'locked' }, 503) : page(base, '<p>The password has not been set up yet. Add a <code>WEEKLY_PASSWORD</code> secret to the Cloudflare Pages project, then redeploy.</p>', 503);
 
@@ -117,6 +120,7 @@ export async function onRequest({ request, env, next }) {
       return new Response(null, { status: 303, headers: { Location: base + '/', 'Set-Cookie': cookie(await makeToken(pw, exp), DAYS * 86400), ...SECURITY } });
     }
     await new Promise((r) => setTimeout(r, 1000));               // slow down guessing
+    if (base === '/fines') return new Response(null, { status: 303, headers: { Location: '/fines/#wrong-password', ...SECURITY } });
     return page(base, loginForm(base, 'Wrong password.'), 401);
   }
 

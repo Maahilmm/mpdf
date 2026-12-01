@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/weekly", "/weekly/*", "/fines", "/fines/*"],
+  "include": ["/weekly", "/weekly/*", "/fines/api/*", "/fines/login", "/fines/logout"],
   "exclude": []
 }

@@ -376,6 +376,9 @@ details.wk-box summary { cursor: pointer; font-weight: 600; margin-bottom: 10px;
 .step-head .fn-sync { margin-left: auto; font-size: 13px; font-weight: 600; color: var(--muted); }
 .fn-sync.ok::before { content: '● '; color: #1a7f4b; }
 .fn-sync.warn { color: #9a5b00; }
+.fn-unlock { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 12px 14px; background: #fbfaf7; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.fn-unlock[hidden] { display: none; }
+.fn-unlock input { flex: 1; min-width: 160px; max-width: 260px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; }
 .fn-listbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .fn-listbar input { flex: 1; max-width: 360px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 15px; background: #fff; }
 .fn-table td:first-child { width: 48px; text-align: center; }

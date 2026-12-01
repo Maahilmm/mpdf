@@ -113,13 +113,15 @@ const SYNC_TEXT = {
   syncing: ['', 'Syncing…'],
   down: ['warn', "Can't reach the server: saved on this device, will sync when it's back"],
   nodb: ['warn', 'Sync is not set up yet: saved on this device only'],
-  locked: ['warn', 'Signed out: reload the page and unlock to sync'],
+  locked: ['warn', 'Saved on this device only'],
 };
 
 function renderList() {
   const [cls, txt] = SYNC_TEXT[state.sync] || SYNC_TEXT.down;
   const waiting = state.pending.length && state.sync !== 'syncing' && state.sync !== 'ok' ? ` (${state.pending.length} waiting)` : '';
   $('#fn-sync').className = 'fn-sync ' + cls; $('#fn-sync').textContent = txt + waiting;
+  $('#fn-unlock').hidden = state.sync !== 'locked';
+  if (location.hash === '#wrong-password' && !$('#fn-unlock').hidden && !$('#fn-unlock .lock-err')) $('#fn-unlock').insertAdjacentHTML('afterbegin', '<strong class="lock-err">Wrong password.</strong>');
 
   const vendors = [...new Set(state.entries.map((e) => e.vendor).filter(Boolean))];
   const agrs = [...new Set(state.entries.map((e) => e.agr).filter(Boolean))];
