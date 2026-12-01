@@ -1,11 +1,14 @@
-// Password gate for /weekly/* (Cloudflare Pages Function).
+// Password gate for the private pages, /weekly/* and /fines/* (Cloudflare
+// Pages Function). _routes.json makes it run only for those paths; every other
+// page is served as a plain static file.
 //
 // The password is the WEEKLY_PASSWORD environment variable, set as an
 // encrypted secret in Cloudflare (Pages project → Settings → Variables and
 // Secrets). It is never in this repository. If it is not set, the page stays
 // locked. Changing the password signs out every browser.
 
-const COOKIE = 'wr_session';
+const COOKIE = 'mpdf_session';
+const SECTIONS = { '/weekly': 'Weekly report', '/fines': 'Fine calculator' };
 const DAYS = 30;
 const enc = new TextEncoder();
 
@@ -33,6 +36,8 @@ async function same(a, b, salt) {
   return d === 0;
 }
 
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...SECURITY } });
+
 const makeToken = async (pw, exp) => `${exp}.${await hmac(pw, 'weekly-session:' + exp)}`;
 
 async function validSession(request, pw) {
@@ -43,16 +48,17 @@ async function validSession(request, pw) {
   return same(m[1], await makeToken(pw, exp), pw);
 }
 
-const cookie = (value, maxAge) => `${COOKIE}=${value}; Path=/weekly; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
+const cookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Lax`;
 
-function page(body, status, extra = {}) {
+function page(base, body, status, extra = {}) {
+  const tab = (href, label) => `<a href="${href}"${href === base + '/' ? ' class="on"' : ''}>${label}</a>`;
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>mpdf — weekly report (locked)</title>
+  <title>mpdf — ${SECTIONS[base].toLowerCase()} (locked)</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
 </head>
@@ -60,15 +66,16 @@ function page(body, status, extra = {}) {
   <header class="top">
     <a class="brand" href="/#invoices"><span class="mark">m</span>pdf</a>
     <nav class="tabs" aria-label="Tools">
-      <a href="/#invoices">Invoice sets</a>
-      <a href="/#split">Split PDF</a>
-      <a href="/#images">JPG to PDF</a>
-      <a href="/weekly/" class="on">Weekly report</a>
-      <a href="/#check">Invoice check</a>
+      ${tab('/#invoices', 'Invoice sets')}
+      ${tab('/#split', 'Split PDF')}
+      ${tab('/#images', 'JPG to PDF')}
+      ${tab('/weekly/', 'Weekly report')}
+      ${tab('/#check', 'Invoice check')}
+      ${tab('/fines/', 'Fine calculator')}
     </nav>
   </header>
   <main>
-    <section class="hero"><h1>Weekly report.<br><em>Locked.</em></h1></section>
+    <section class="hero"><h1>${SECTIONS[base]}.<br><em>Locked.</em></h1></section>
     <section class="step lock-card">${body}</section>
   </main>
 </body>
@@ -76,8 +83,8 @@ function page(body, status, extra = {}) {
   return new Response(html, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY, ...extra } });
 }
 
-const loginForm = (error) => `
-      <form method="post" action="/weekly/login" class="lock-form">
+const loginForm = (base, error) => `
+      <form method="post" action="${base}/login" class="lock-form">
         <label for="pw"><strong>Password</strong></label>
         ${error ? `<p class="lock-err" role="alert">${error}</p>` : ''}
         <input type="password" id="pw" name="password" autocomplete="current-password" required autofocus>
@@ -87,24 +94,30 @@ const loginForm = (error) => `
 
 export async function onRequest({ request, env, next }) {
   const url = new URL(request.url);
+  const base = Object.keys(SECTIONS).find((b) => url.pathname === b || url.pathname.startsWith(b + '/'));
+  if (!base) return next();
   const pw = env.WEEKLY_PASSWORD;
+  const isApi = url.pathname.startsWith(base + '/api/');
 
-  if (!pw) return page('<p>The password has not been set up yet. Add a <code>WEEKLY_PASSWORD</code> secret to the Cloudflare Pages project, then redeploy.</p>', 503);
+  if (!pw) return isApi ? json({ error: 'locked' }, 503) : page(base, '<p>The password has not been set up yet. Add a <code>WEEKLY_PASSWORD</code> secret to the Cloudflare Pages project, then redeploy.</p>', 503);
 
-  if (url.pathname === '/weekly/logout') {
-    return new Response(null, { status: 303, headers: { Location: '/weekly/', 'Set-Cookie': cookie('', 0), ...SECURITY } });
+  if (url.pathname === base + '/logout') {
+    const h = new Headers({ Location: base + '/', ...SECURITY });
+    h.append('Set-Cookie', cookie('', 0));
+    h.append('Set-Cookie', 'wr_session=; Path=/weekly; Max-Age=0; HttpOnly; Secure; SameSite=Lax');   // cookie from the first version
+    return new Response(null, { status: 303, headers: h });
   }
 
-  if (url.pathname === '/weekly/login') {
-    if (request.method !== 'POST') return Response.redirect(new URL('/weekly/', url), 303);
+  if (url.pathname === base + '/login') {
+    if (request.method !== 'POST') return Response.redirect(new URL(base + '/', url), 303);
     let given = '';
     try { given = String((await request.formData()).get('password') || ''); } catch { /* bad form */ }
     if (given && await same(given, pw, pw)) {
       const exp = Date.now() + DAYS * 864e5;
-      return new Response(null, { status: 303, headers: { Location: '/weekly/', 'Set-Cookie': cookie(await makeToken(pw, exp), DAYS * 86400), ...SECURITY } });
+      return new Response(null, { status: 303, headers: { Location: base + '/', 'Set-Cookie': cookie(await makeToken(pw, exp), DAYS * 86400), ...SECURITY } });
     }
     await new Promise((r) => setTimeout(r, 1000));               // slow down guessing
-    return page(loginForm('Wrong password.'), 401);
+    return page(base, loginForm(base, 'Wrong password.'), 401);
   }
 
   if (await validSession(request, pw)) {
@@ -114,7 +127,8 @@ export async function onRequest({ request, env, next }) {
     return out;
   }
 
+  if (isApi) return json({ error: 'locked' }, 401);
   const wantsPage = (request.headers.get('Accept') || '').includes('text/html');
-  if (wantsPage) return page(loginForm(''), 401);
+  if (wantsPage) return page(base, loginForm(base, ''), 401);
   return new Response('Locked', { status: 401, headers: { 'Content-Type': 'text/plain', ...SECURITY } });
 }

@@ -209,17 +209,20 @@ const TITLES = {
   images: 'mpdf — JPG / PNG to PDF',
   weekly: 'mpdf — weekly pendings report',
   check: 'mpdf — invoice check',
+  fines: 'mpdf — fine calculator',
 };
 
 function showTool() {
   const page = document.body.dataset.page;               // a tool with its own page (weekly)
   const t = page || location.hash.slice(1) || 'invoices';
-  if (!page && t === 'weekly') { location.replace('/weekly/'); return; }
+  if (!page && (t === 'weekly' || t === 'fines')) { location.replace(`/${t}/`); return; }
   const tool = TITLES[t] ? t : 'invoices';
   document.body.dataset.tool = tool;
   $$('[data-tool-panel]').forEach((p) => (p.hidden = p.dataset.toolPanel !== tool));
   $$('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tool));
   document.title = TITLES[tool];
+  const on = $('.tabs a.on'); const bar = on?.parentElement;     // keep the open tab visible on narrow screens
+  if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2;
 }
 
 function initTabsAndDrops() {

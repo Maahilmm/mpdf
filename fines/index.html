@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mpdf — fine calculator</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-page="fines">
+  <header class="top">
+    <a class="brand" href="/#invoices"><span class="mark">m</span>pdf</a>
+    <nav class="tabs" aria-label="Tools">
+      <a href="/#invoices" data-tab="invoices">Invoice sets</a>
+      <a href="/#split" data-tab="split">Split PDF</a>
+      <a href="/#images" data-tab="images">JPG to PDF</a>
+      <a href="/weekly/" data-tab="weekly">Weekly report</a>
+      <a href="/#check" data-tab="check">Invoice check</a>
+      <a href="/fines/" data-tab="fines">Fine calculator</a>
+    </nav>
+    <span class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/></svg>Password protected</span>
+  </header>
+
+  <main>
+   <div data-tool-panel="fines">
+    <section class="hero">
+      <h1>Late delivery in.<br><em>Fine</em> out.</h1>
+      <p>Enter the dates, delivery period and invoice total. The fine is worked out at 0.005 a day late (adjusted to 15% from 31 days late), and the extension email is written for you. Saved POs sync between your devices.</p>
+    </section>
+
+    <section class="step">
+      <div class="step-head"><span class="num">1</span><h2 id="fn-formtitle">Delivery details</h2></div>
+      <form id="fn-form" class="fn-form" autocomplete="off">
+        <label class="wk-fld fn-vendor">Vendor<input id="fn-vendor" list="fn-vendors" placeholder="MEDTECH MALDIVES"></label>
+        <label class="wk-fld">PO number<input id="fn-po" inputmode="numeric" placeholder="1166258004"></label>
+        <label class="wk-fld">AGR number<input id="fn-agr" list="fn-agrs" placeholder="AGR-PR/2025/181"></label>
+        <label class="wk-fld">Mailing date<input type="date" id="fn-mailed"></label>
+        <label class="wk-fld">Received date<input type="date" id="fn-received"></label>
+        <div class="wk-fld">Delivery period<div class="fn-pair"><input id="fn-period" inputmode="decimal" placeholder="12" aria-label="Delivery period"><select id="fn-unit" aria-label="Unit"><option value="days">days</option><option value="weeks">weeks</option><option value="hrs">hrs</option><option value="months">months</option></select></div></div>
+        <div class="wk-fld">Invoice total<div class="fn-pair"><input id="fn-total" inputmode="decimal" placeholder="0.00" aria-label="Invoice total"><select id="fn-cur" aria-label="Currency"><option>MVR</option><option>USD</option></select></div></div>
+        <datalist id="fn-vendors"></datalist><datalist id="fn-agrs"></datalist>
+      </form>
+      <div id="fn-dup"></div>
+      <div id="fn-work" class="fn-work"></div>
+      <div class="ic-actions fn-actions">
+        <button type="button" class="primary" id="fn-save">Save</button>
+        <button type="button" class="ghost" id="fn-clear">Clear</button>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="step-head"><span class="num">2</span><h2>Saved POs</h2><span class="fn-sync" id="fn-sync"></span></div>
+      <div class="fn-listbar"><input type="search" id="fn-search" placeholder="Search PO, AGR or vendor" aria-label="Search saved POs"><span class="hint" id="fn-count"></span></div>
+      <div id="fn-list"></div>
+    </section>
+
+    <section class="step">
+      <div class="step-head"><span class="num">3</span><h2>Email</h2></div>
+      <div id="fn-email"></div>
+    </section>
+   </div>
+  </main>
+
+  <footer class="foot">
+    <span>mpdf · saved POs are stored in your own Cloudflare account and sync between your devices. · <a href="/fines/logout">Lock</a></span>
+  </footer>
+
+  <script type="module" src="/fines/main.js"></script>
+</body>
+</html>
