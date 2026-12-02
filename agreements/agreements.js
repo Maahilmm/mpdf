@@ -1,6 +1,6 @@
 // Agreements page: search, details with rates, import.
-import { $, esc } from '../js/shared.js';
-import { agrId, agrStatus, amdNumber, amendmentsOf, baseNumber, browseSort, cleanImport, parseNumberQuery, searchAgreements } from './agreements-core.js';
+import { $, esc, updateAgrBadge } from '../js/shared.js';
+import { agrId, agrStatus, amdNumber, expiring, amendmentsOf, baseNumber, browseSort, cleanImport, parseNumberQuery, searchAgreements } from './agreements-core.js';
 import { fetchAgreements, statusChip, periodLabel } from './agreements-client.js';
 
 const API = '/agreements/api/agreements';
@@ -51,6 +51,24 @@ function itemHtml(a, q, i) {
     ${meta ? `<span class="ag-i3">${esc(meta)}</span>` : ''}</button>`;
 }
 
+const store = { get: (k, d) => { try { const v = localStorage.getItem('agr.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('agr.' + k, JSON.stringify(v)); } catch { /* ignore */ } } };
+function renderRenewals() {
+  const box = $('#ag-renew'); if (!box) return;
+  if (!state.list.length) { box.hidden = true; return; }
+  const win = store.get('renewDays', 60);
+  const rows = expiring(state.list, win);
+  const soon = expiring(state.list, 30).length;
+  const open = store.get('renewOpen', true);
+  box.hidden = false;
+  box.innerHTML = `<details class="ag-renew"${open ? ' open' : ''}><summary><span class="ag-renew-t">Renewals coming up</span>
+      <span class="ag-renew-n${soon ? ' hot' : ''}">${rows.length ? `${rows.length} ending in ${win} days${soon ? ` · ${soon} within 30` : ''}` : `Nothing ends in the next ${win} days`}</span>
+      <span class="ag-renew-win" role="group" aria-label="Window">${[30, 60, 90].map((d) => `<button type="button" class="ag-fchip${d === win ? ' on' : ''}" data-renew="${d}">${d} days</button>`).join('')}</span></summary>
+    ${rows.length ? `<div class="ag-renew-list">${rows.slice(0, state.renewAll ? 999 : 6).map((x) => `<button type="button" class="ag-renew-row" data-open="${esc(x.a.number)}">
+        <span class="ag-renew-d${x.days <= 14 ? ' hot' : x.days <= 30 ? ' warm' : ''}"><b>${x.days}</b>${x.days === 1 ? 'day' : 'days'}</span>
+        <span class="ag-renew-m"><strong>${esc(x.a.number)}</strong> · ${esc(x.a.vendor)}<em>${esc(x.a.title || '')}</em></span>
+        <span class="ag-renew-e">ends ${fmtDate(x.end)}${x.via ? `<em>extended by ${esc(x.via.replace(/^.*-\s*/, ''))}</em>` : ''}</span></button>`).join('')}</div>${rows.length > 6 ? `<button type="button" class="ghost ag-more ag-renew-all" data-renewall>${state.renewAll ? 'Show fewer' : `Show all ${rows.length}`}</button>` : ''}` : ''}</details>`;
+}
+
 function currentHits() {
   const q = $('#ag-q').value;
   const pool = state.list.filter((a) => passes(a, state.filter));
@@ -58,6 +76,7 @@ function currentHits() {
 }
 
 function renderResults() {
+  renderRenewals();
   const q = $('#ag-q').value;
   const box = $('#ag-results');
   if (state.sync === 'locked' && !state.list.length) { box.innerHTML = ''; return; }
@@ -201,7 +220,7 @@ async function load() {
   state.sync = 'syncing'; renderSync();
   const r = await fetchAgreements();
   state.list = r.list; state.sync = r.state;
-  renderSync(); renderResults();
+  renderSync(); renderResults(); updateAgrBadge();
 }
 
 $('#ag-q').addEventListener('input', () => { state.active = 0; state.shown = 40; renderResults(); });
@@ -214,7 +233,10 @@ $('#ag-q').addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('#ag-q').focus(); $('#ag-q').select(); }
 });
+document.addEventListener('toggle', (e) => { if (e.target.classList?.contains('ag-renew')) store.set('renewOpen', e.target.open); }, true);
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-renewall]')) { state.renewAll = !state.renewAll; renderRenewals(); return; }
+  const rw = e.target.closest('[data-renew]'); if (rw) { e.preventDefault(); store.set('renewDays', +rw.dataset.renew); renderRenewals(); return; }
   const f = e.target.closest('[data-filter]'); if (f) { state.filter = f.dataset.filter; state.active = 0; state.shown = 40; renderResults(); return; }
   if (e.target.id === 'ag-more') { state.shown += 40; renderResults(); return; }
   const b = e.target.closest('[data-open]'); if (b) { const i = +b.dataset.i; if (Number.isFinite(i)) state.active = i; open(b.dataset.open); }
