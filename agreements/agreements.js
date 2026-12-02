@@ -38,7 +38,7 @@ function renderResults() {
 
 async function open(number, push = true) {
   const id = agrId(number);
-  state.openId = id; state.rateQ = '';
+  state.openId = id; state.rateQ = ''; state.onlyCheck = false;
   if (push) history.replaceState(null, '', '#' + encodeURIComponent(number));
   renderResults();
   const sec = $('#ag-detail'); sec.hidden = false;
@@ -71,7 +71,7 @@ function renderDetail(a) {
   if (a.flags?.length) h += `<div class="fn-warn ag-flags"><strong>Check these</strong><ul>${a.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>`;
   if (a.notes) h += `<p class="hint">${esc(a.notes)}</p>`;
   if (a.rates?.length) {
-    h += `<div class="results-head ag-rhead"><h3>Rates (Annex)${pg('rates')}</h3><div><input type="search" id="ag-rq" placeholder="Filter items" aria-label="Filter rates"> <button type="button" class="ghost" id="ag-copy">Copy table</button></div></div><div id="ag-rates"></div>`;
+    h += `<div class="results-head ag-rhead"><h3>Rates (Annex)${pg('rates')}</h3><div><input type="search" id="ag-rq" placeholder="Filter items" aria-label="Filter rates">${nCheck(a) ? ` <label class="ag-check"><input type="checkbox" id="ag-onlycheck"> Only highlighted (${nCheck(a)})</label>` : ''} <button type="button" class="ghost" id="ag-copy">Copy table</button></div></div><div id="ag-rates"></div>`;
   } else if (a.type === 'rate') h += '<p class="hint">No rates recorded for this rate contract.</p>';
   $('#ag-detail').innerHTML = h;
   renderRates(a);
@@ -79,16 +79,18 @@ function renderDetail(a) {
 
 function rateRows(a) {
   const q = state.rateQ.trim().toLowerCase();
-  return (a.rates || []).filter((r) => !q || [r.item, r.code, r.note].some((s) => (s || '').toLowerCase().includes(q)));
+  return (a.rates || []).filter((r) => (!state.onlyCheck || r.check) && (!q || [r.item, r.code, r.note].some((s) => (s || '').toLowerCase().includes(q))));
 }
+
+const nCheck = (a) => (a.rates || []).filter((r) => r.check).length;
 
 function renderRates(a) {
   const box = $('#ag-rates'); if (!box) return;
   const rows = rateRows(a);
   const hasCode = a.rates.some((r) => r.code), hasNote = a.rates.some((r) => r.note);
   box.innerHTML = `<div class="table-wrap"><table class="results ag-rtable"><thead><tr><th>#</th>${hasCode ? '<th>Code</th>' : ''}<th>Item</th><th>Unit</th><th class="fn-num">Rate</th>${hasNote ? '<th>Note</th>' : ''}</tr></thead><tbody>` +
-    rows.map((r) => `<tr><td>${a.rates.indexOf(r) + 1}</td>${hasCode ? `<td>${esc(r.code)}</td>` : ''}<td>${esc(r.item)}</td><td>${esc(r.unit)}</td><td class="fn-num">${r.currency ? esc(r.currency) + ' ' : ''}${money(r.rate)}</td>${hasNote ? `<td>${esc(r.note)}</td>` : ''}</tr>`).join('') +
-    `</tbody></table></div><p class="hint">${rows.length} of ${a.rates.length} items</p>`;
+    rows.map((r) => `<tr${r.check ? ' class="ag-check-row" title="Hard to read on the scan: check against the paper copy"' : ''}><td>${a.rates.indexOf(r) + 1}</td>${hasCode ? `<td>${esc(r.code)}</td>` : ''}<td>${esc(r.item)}</td><td>${esc(r.unit)}</td><td class="fn-num">${r.currency ? esc(r.currency) + ' ' : ''}${money(r.rate)}</td>${hasNote ? `<td>${esc(r.note)}</td>` : ''}</tr>`).join('') +
+    `</tbody></table></div><p class="hint">${rows.length} of ${a.rates.length} items${nCheck(a) ? ` · <span class="ag-check-key"></span> ${nCheck(a)} highlighted to check` : ''}</p>`;
 }
 
 /* ---------------- Import ---------------- */
@@ -147,6 +149,10 @@ document.addEventListener('click', (e) => {
     const text = ['Code\tItem\tUnit\tCurrency\tRate', ...rows.map((r) => [r.code, r.item, r.unit, r.currency, r.rate ?? ''].join('\t'))].join('\n');
     navigator.clipboard?.writeText(text).then(() => { e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy table'), 1400); });
   }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'ag-onlycheck') return;
+  state.onlyCheck = e.target.checked; const a = state.full.get(state.openId); if (a) renderRates(a);
 });
 document.addEventListener('input', (e) => {
   if (e.target.id !== 'ag-rq') return;

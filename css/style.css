@@ -448,3 +448,7 @@ details.wk-box summary { cursor: pointer; font-weight: 600; margin-bottom: 10px;
 #ag-import-sec summary { cursor: pointer; }
 .fn-ok { color: #1a7f4b; font-weight: 600; }
 @media (max-width: 720px) { .ag-searchrow { flex-direction: column; align-items: stretch; } .ag-q { font-size: 17px; } }
+
+.ag-rtable tr.ag-check-row td { background: #fff3a3; }
+.ag-rtable tr.ag-check-row:hover td { background: #ffeb70; }
+.ag-check-key { display: inline-block; width: 12px; height: 12px; background: #fff3a3; border: 1px solid #e0c84a; border-radius: 2px; vertical-align: -1px; }
