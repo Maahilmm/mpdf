@@ -27,12 +27,13 @@
    <div data-tool-panel="agreements">
     <section class="hero">
       <h1>Type a number.<br><em>Get the agreement.</em></h1>
-      <p>Search by agreement number (like 2026/66) or vendor to see the end date, delivery period and, for rate contracts, the rates from the Annex.</p>
+      <p>Search by agreement number (2026/66, 26/66 or just 66), vendor or title to see the end date, delivery period and, for rate contracts, the rates from the Annex.</p>
     </section>
 
-    <section class="step">
+    <div class="ag-layout">
+    <section class="step ag-side">
       <div class="ag-searchrow">
-        <input type="search" id="ag-q" class="ag-q" placeholder="Agreement number, e.g. 2026/66, or vendor" aria-label="Search agreements" autocomplete="off" autofocus>
+        <input type="search" id="ag-q" class="ag-q" placeholder="2026/66, vendor or item  ( / )" aria-label="Search agreements" autocomplete="off" autofocus>
         <span class="fn-sync" id="ag-sync"></span>
       </div>
       <form class="fn-unlock" id="ag-unlock" method="post" action="/agreements/login" hidden>
@@ -43,7 +44,8 @@
       <div id="ag-results"></div>
     </section>
 
-    <section class="step" id="ag-detail" hidden></section>
+    <section class="step ag-main" id="ag-detail" hidden></section>
+    </div>
 
     <section class="step" id="ag-import-sec" hidden>
       <details>

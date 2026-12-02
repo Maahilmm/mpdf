@@ -452,3 +452,37 @@ details.wk-box summary { cursor: pointer; font-weight: 600; margin-bottom: 10px;
 .ag-rtable tr.ag-check-row td { background: #fff3a3; }
 .ag-rtable tr.ag-check-row:hover td { background: #ffeb70; }
 .ag-check-key { display: inline-block; width: 12px; height: 12px; background: #fff3a3; border: 1px solid #e0c84a; border-radius: 2px; vertical-align: -1px; }
+
+/* Agreements: browsing and search */
+.ag-layout { display: block; }
+@media (min-width: 1100px) {
+  .ag-layout { display: grid; grid-template-columns: minmax(340px, 420px) 1fr; gap: 20px; align-items: start; }
+  .ag-layout .ag-side { position: sticky; top: 12px; }
+  .ag-layout .ag-side .ag-list { max-height: calc(100vh - 290px); }
+  .ag-layout .ag-searchrow { flex-direction: column; align-items: stretch; gap: 6px; }
+  .ag-layout .ag-q { font-size: 18px; }
+  .ag-layout .ag-main { margin-top: 0; }
+}
+.ag-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.ag-fchip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink); }
+.ag-fchip span { color: var(--muted); font-weight: 500; margin-left: 2px; }
+.ag-fchip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.ag-fchip.on span { color: #d9d4cc; }
+.ag-count { font-size: 12.5px; margin: 0 0 6px !important; }
+.ag-item { flex-direction: column; align-items: stretch; gap: 3px; }
+.ag-item .ag-i1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--ink); }
+.ag-item .ag-i2 { color: var(--ink); font-size: 14px; }
+.ag-item .ag-i3 { color: var(--muted); font-size: 12.5px; }
+.ag-item.amd { padding-left: 30px; background: #fcfbf8; }
+.ag-item.amd .ag-i1 strong { font-weight: 600; }
+.ag-item.act { box-shadow: inset 3px 0 0 var(--accent); background: #fdf3ef; }
+.ag-item mark, .ag-rtable mark { background: #ffe58a; color: inherit; padding: 0 1px; border-radius: 2px; }
+.ag-flagdot { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #fff3a3; border: 1px solid #e0c84a; font-size: 11px; font-weight: 700; color: #6b5800; }
+.ag-more { margin-top: 8px; width: 100%; }
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ag-amdbox { padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; background: #fffdf9; margin: 0 0 12px; }
+.ag-amdbox ul { margin: 6px 0 0; padding-left: 18px; }
+.ag-amdbox div { margin-top: 4px; }
+body[data-page="agreements"] .hero { padding-top: 18px; padding-bottom: 6px; }
+body[data-page="agreements"] .hero h1 { font-size: clamp(30px, 4vw, 44px); }
+body[data-page="agreements"] .hero p { font-size: 15px; max-width: 720px; }
