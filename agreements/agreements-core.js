@@ -87,6 +87,7 @@ export function cleanImport(data) {
       rates: (Array.isArray(a.rates) ? a.rates : []).map((r) => ({
         item: String(r.item || '').trim(), code: String(r.code || '').trim(), unit: String(r.unit || '').trim(),
         rate: r.rate === '' || r.rate == null ? null : +String(r.rate).replace(/[^\d.\-]/g, ''), currency: String(r.currency || '').trim(), note: String(r.note || '').trim(),
+        check: !!r.check,
       })).filter((r) => r.item || r.code),
       file: String(a.file || ''), pages: a.pages && typeof a.pages === 'object' ? a.pages : {},
       flags: (Array.isArray(a.flags) ? a.flags : []).map(String), notes: String(a.notes || ''),
