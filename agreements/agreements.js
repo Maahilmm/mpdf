@@ -1,10 +1,10 @@
 // Agreements page: search, details with rates, import.
 import { $, esc } from '../js/shared.js';
-import { agrId, agrStatus, cleanImport, searchAgreements } from './agreements-core.js';
+import { agrId, agrStatus, amdNumber, amendmentsOf, baseNumber, browseSort, cleanImport, parseNumberQuery, searchAgreements } from './agreements-core.js';
 import { fetchAgreements, statusChip, periodLabel } from './agreements-client.js';
 
 const API = '/agreements/api/agreements';
-const state = { list: [], full: new Map(), sync: 'syncing', openId: null, rateQ: '' };
+const state = { list: [], full: new Map(), sync: 'syncing', openId: null, rateQ: '', filter: 'all', active: 0, shown: 40 };
 
 const fmtDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('.') : '—');
 const money = (v) => (v == null || !Number.isFinite(+v) ? '—' : (+v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 }));
@@ -24,16 +24,62 @@ function renderSync() {
   $('#ag-total').textContent = state.list.length ? `· ${state.list.length} here now` : '';
 }
 
+const FILTERS = [
+  ['all', 'All'], ['active', 'Active'], ['ending', 'Ending soon'], ['ended', 'Ended'], ['rate', 'Rate contracts'], ['amd', 'Amendments'], ['check', 'Has things to check'],
+];
+const passes = (a, f) => {
+  const st = agrStatus(a.end)?.state;
+  return f === 'all' || (f === 'rate' ? a.type === 'rate' : f === 'amd' ? !!amdNumber(a.number) : f === 'check' ? a.flagCount > 0 : st === f);
+};
+
+// Highlight the words typed, inside already-escaped text.
+function mark(text, q) {
+  const t = esc(text || '');
+  if (parseNumberQuery(q)) return t;
+  const words = String(q || '').trim().split(/\s+/).filter((w) => w.length > 1).map((w) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return words.length ? t.replace(new RegExp('(' + words.join('|') + ')', 'gi'), '<mark>$1</mark>') : t;
+}
+
+function itemHtml(a, q, i) {
+  const amd = amdNumber(a.number);
+  const st = agrStatus(a.end);
+  const when = a.end ? `${st && st.days < 0 ? 'ended' : 'ends'} ${fmtDate(a.end)}` : '';
+  const meta = [a.type === 'rate' ? `Rate contract${a.rateCount ? ` · ${a.rateCount} rates` : ''}` : amd ? 'Amendment' : '', when, a.period ? `delivery ${periodLabel(a.period)}` : ''].filter(Boolean).join(' · ');
+  return `<button type="button" class="ag-item${amd ? ' amd' : ''}${agrId(a.number) === state.openId ? ' on' : ''}${i === state.active ? ' act' : ''}" data-open="${esc(a.number)}" data-i="${i}" role="option" aria-selected="${i === state.active}">
+    <span class="ag-i1"><strong>${mark(a.number, q)}</strong>${statusChip(a.end)}${a.flagCount ? `<span class="ag-flagdot" title="${a.flagCount} thing(s) to check">${a.flagCount}</span>` : ''}</span>
+    <span class="ag-i2">${mark(a.vendor, q)}${a.title ? ` — ${mark(a.title, q)}` : ''}</span>
+    ${meta ? `<span class="ag-i3">${esc(meta)}</span>` : ''}</button>`;
+}
+
+function currentHits() {
+  const q = $('#ag-q').value;
+  const pool = state.list.filter((a) => passes(a, state.filter));
+  return q.trim() ? searchAgreements(pool, q, 200) : browseSort(pool);
+}
+
 function renderResults() {
   const q = $('#ag-q').value;
   const box = $('#ag-results');
   if (state.sync === 'locked' && !state.list.length) { box.innerHTML = ''; return; }
   if (!state.list.length) { box.innerHTML = state.sync === 'ok' ? '<p class="hint">No agreements yet. Import the agreements file below.</p>' : ''; return; }
-  if (!q.trim()) { box.innerHTML = `<p class="hint">Start typing to search ${state.list.length} agreements.</p>`; return; }
-  const hits = searchAgreements(state.list, q, 30);
-  if (!hits.length) { box.innerHTML = '<p class="hint">No agreement matches that.</p>'; return; }
-  box.innerHTML = '<div class="ag-list" role="listbox">' + hits.map((a) => `<button type="button" class="ag-item${agrId(a.number) === state.openId ? ' on' : ''}" data-open="${esc(a.number)}" role="option">
-      <strong>${esc(a.number)}</strong><span>${esc(a.vendor)}</span>${a.type === 'rate' ? '<span class="ic-tag">Rate contract</span>' : ''}${statusChip(a.end)}</button>`).join('') + '</div>';
+  const counts = Object.fromEntries(FILTERS.map(([k]) => [k, state.list.filter((a) => passes(a, k)).length]));
+  const chips = `<div class="ag-filters" role="group" aria-label="Filter">${FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, l]) => `<button type="button" class="ag-fchip${state.filter === k ? ' on' : ''}" data-filter="${k}">${l} <span>${counts[k]}</span></button>`).join('')}</div>`;
+  const hits = currentHits();
+  if (state.active >= hits.length) state.active = Math.max(0, hits.length - 1);
+  const shown = hits.slice(0, state.shown);
+  const head = `<p class="hint ag-count">${q.trim() ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : `${hits.length} agreement${hits.length === 1 ? '' : 's'}, newest first`} · ↑ ↓ to move, Enter to open, Esc to clear</p>`;
+  box.innerHTML = chips + (hits.length
+    ? head + '<div class="ag-list" role="listbox" id="ag-listbox">' + shown.map((a, i) => itemHtml(a, q, i)).join('') + '</div>' +
+      (hits.length > shown.length ? `<button type="button" class="ghost ag-more" id="ag-more">Show ${Math.min(40, hits.length - shown.length)} more</button>` : '')
+    : `<p class="hint">No agreement matches${q.trim() ? ` “${esc(q)}”` : ''}${state.filter !== 'all' ? ' with this filter. <button type="button" class="linkish" data-filter="all">Show all</button>' : '.'}</p>`);
+}
+
+function moveActive(d) {
+  const items = [...document.querySelectorAll('#ag-listbox .ag-item')];
+  if (!items.length) return;
+  state.active = Math.max(0, Math.min(items.length - 1, state.active + d));
+  items.forEach((el, i) => { el.classList.toggle('act', i === state.active); el.setAttribute('aria-selected', i === state.active); });
+  items[state.active].scrollIntoView({ block: 'nearest' });
 }
 
 async function open(number, push = true) {
@@ -53,6 +99,7 @@ async function open(number, push = true) {
   }
   if (state.openId !== id) return;
   renderDetail(a);
+  if (push && !window.matchMedia('(min-width: 1100px)').matches) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function renderDetail(a) {
@@ -62,12 +109,20 @@ function renderDetail(a) {
   let h = `<div class="ag-head"><div><h2>${esc(a.number)}</h2><p>${esc(a.vendor)}${a.title ? ` · ${esc(a.title)}` : ''}</p></div>
     <a class="ghost ag-use" href="/fines/?agr=${encodeURIComponent(a.number)}">Use in Fine calculator</a></div>`;
   h += '<div class="ag-grid">';
-  h += kv('Type', a.type === 'rate' ? 'Rate contract' : 'Agreement');
+  h += kv('Type', amdNumber(a.number) ? 'Amendment' : a.type === 'rate' ? 'Rate contract' : 'Agreement');
   h += kv('Start date', fmtDate(a.start));
   h += kv('End date', `${fmtDate(a.end)}${pg('end')} ${statusChip(a.end)}${st ? `<div class="hint">${st.days < 0 ? `Ended ${-st.days} days ago` : st.days === 0 ? 'Ends today' : `${st.days} days left`}</div>` : ''}`);
   h += kv('Delivery period', `${esc(periodLabel(a.period))}${pg('period')}${a.period?.text && a.period.n ? `<div class="hint">“${esc(a.period.text)}”</div>` : ''}`);
   if (a.file) h += kv('File', esc(a.file));
   h += '</div>';
+  const amd = amdNumber(a.number);
+  if (amd) {
+    h += `<div class="ag-amdbox"><strong>Amendment ${amd}</strong> to <button type="button" class="linkish" data-open="${esc(baseNumber(a.number))}">${esc(baseNumber(a.number))}</button>${a.changes ? `<div>${esc(a.changes)}</div>` : ''}</div>`;
+  }
+  const amds = amendmentsOf(state.list, a.number).filter((x) => agrId(x.number) !== agrId(a.number));
+  if (amds.length) {
+    h += `<div class="ag-amdbox"><strong>${amd ? 'Other amendments' : 'Amendments'}</strong><ul>${amds.map((x) => `<li><button type="button" class="linkish" data-open="${esc(x.number)}">${esc(x.number)}</button> ${x.title ? `— ${esc(x.title)}` : ''}${x.end ? ` · ends ${fmtDate(x.end)}` : ''}</li>`).join('')}</ul></div>`;
+  }
   if (a.flags?.length) h += `<div class="fn-warn ag-flags"><strong>Check these</strong><ul>${a.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>`;
   if (a.notes) h += `<p class="hint">${esc(a.notes)}</p>`;
   if (a.rates?.length) {
@@ -89,7 +144,7 @@ function renderRates(a) {
   const rows = rateRows(a);
   const hasCode = a.rates.some((r) => r.code), hasNote = a.rates.some((r) => r.note);
   box.innerHTML = `<div class="table-wrap"><table class="results ag-rtable"><thead><tr><th>#</th>${hasCode ? '<th>Code</th>' : ''}<th>Item</th><th>Unit</th><th class="fn-num">Rate</th>${hasNote ? '<th>Note</th>' : ''}</tr></thead><tbody>` +
-    rows.map((r) => `<tr${r.check ? ' class="ag-check-row" title="Hard to read on the scan: check against the paper copy"' : ''}><td>${a.rates.indexOf(r) + 1}</td>${hasCode ? `<td>${esc(r.code)}</td>` : ''}<td>${esc(r.item)}</td><td>${esc(r.unit)}</td><td class="fn-num">${r.currency ? esc(r.currency) + ' ' : ''}${money(r.rate)}</td>${hasNote ? `<td>${esc(r.note)}</td>` : ''}</tr>`).join('') +
+    rows.map((r) => `<tr${r.check ? ' class="ag-check-row" title="Hard to read on the scan: check against the paper copy"' : ''}><td>${a.rates.indexOf(r) + 1}</td>${hasCode ? `<td>${esc(r.code)}</td>` : ''}<td>${mark(r.item, state.rateQ)}</td><td>${esc(r.unit)}</td><td class="fn-num">${r.currency ? esc(r.currency) + ' ' : ''}${money(r.rate)}</td>${hasNote ? `<td>${esc(r.note)}</td>` : ''}</tr>`).join('') +
     `</tbody></table></div><p class="hint">${rows.length} of ${a.rates.length} items${nCheck(a) ? ` · <span class="ag-check-key"></span> ${nCheck(a)} highlighted to check` : ''}</p>`;
 }
 
@@ -136,13 +191,20 @@ async function load() {
   renderSync(); renderResults();
 }
 
-$('#ag-q').addEventListener('input', renderResults);
+$('#ag-q').addEventListener('input', () => { state.active = 0; state.shown = 40; renderResults(); });
 $('#ag-q').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveActive(e.key === 'ArrowDown' ? 1 : -1); return; }
+  if (e.key === 'Escape') { $('#ag-q').value = ''; state.active = 0; renderResults(); return; }
   if (e.key !== 'Enter') return;
-  const first = $('#ag-results [data-open]'); if (first) open(first.dataset.open);
+  const el = document.querySelector('#ag-listbox .ag-item.act') || $('#ag-results [data-open]'); if (el) open(el.dataset.open);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('#ag-q').focus(); $('#ag-q').select(); }
 });
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-open]'); if (b) open(b.dataset.open);
+  const f = e.target.closest('[data-filter]'); if (f) { state.filter = f.dataset.filter; state.active = 0; state.shown = 40; renderResults(); return; }
+  if (e.target.id === 'ag-more') { state.shown += 40; renderResults(); return; }
+  const b = e.target.closest('[data-open]'); if (b) { const i = +b.dataset.i; if (Number.isFinite(i)) state.active = i; open(b.dataset.open); }
   if (e.target.id === 'ag-copy') {
     const a = state.full.get(state.openId); if (!a) return;
     const rows = rateRows(a);
@@ -162,4 +224,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 
 await load();
 const start = decodeURIComponent(location.hash.slice(1));
-if (start && start !== 'wrong-password') { $('#ag-q').value = start; renderResults(); if (state.list.length) { const hit = searchAgreements(state.list, start, 1)[0]; if (hit) open(hit.number, false); } }
+if (start && start !== 'wrong-password') { $('#ag-q').value = start; renderResults(); if (state.list.length) { const hit = state.list.find((a) => agrId(a.number) === agrId(start)) || searchAgreements(state.list, start, 1)[0]; if (hit) open(hit.number, false); } }

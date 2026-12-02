@@ -10,37 +10,91 @@
 /** Stable id from an agreement number: upper case, no spaces. */
 export const agrId = (number) => String(number ?? '').toUpperCase().replace(/\s+/g, '');
 
-/** Year and sequence number at the end of an agreement number: 'AGR-PR/2026/066' → { year: 2026, seq: 66 }. */
+/** Agreement number without an amendment suffix: 'AGR-PR/2025/1 - AMD/01' → 'AGR-PR/2025/1'. */
+export const baseNumber = (number) => String(number ?? '').replace(/\s*-\s*AMD\b.*$/i, '').trim();
+
+/** Amendment number at the end, or 0: 'AGR-PR/2025/1 - AMD/01' → 1. */
+export const amdNumber = (number) => { const m = String(number ?? '').match(/-\s*AMD\s*\/?\s*0*(\d+)\s*$/i); return m ? +m[1] : 0; };
+
+/** Year, sequence and amendment number: 'AGR-PR/2026/066' → { year: 2026, seq: 66, amd: 0 }. */
 export function agrParts(number) {
-  const m = String(number ?? '').match(/(\d{4})\s*\/\s*0*(\d+)\s*$/);
-  return m ? { year: +m[1], seq: +m[2] } : null;
+  const m = baseNumber(number).match(/(\d{4})\s*\/\s*0*(\d+)\s*$/);
+  return m ? { year: +m[1], seq: +m[2], amd: amdNumber(number) } : null;
 }
 
-const fold = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const fold = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9/.&\s-]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Read a number search: "2026/66", "26/66", "2026-66", "AGR-PR/2026/066", "2025/1 amd 2", "AMD 2". */
+export function parseNumberQuery(query) {
+  const q = String(query ?? '').toLowerCase().trim();
+  let m = q.match(/^(?:agr\s*-?\s*pr\s*\/?\s*)?(\d{2}|\d{4})\s*[/\-]\s*0*(\d{1,4})(?:\s*-?\s*(?:amd|amendment)\s*[/\-]?\s*0*(\d*))?$/);
+  if (m) return { year: m[1].length === 2 ? 2000 + +m[1] : +m[1], seq: +m[2], amd: m[3] === undefined ? null : m[3] === '' ? -1 : +m[3] };
+  m = q.match(/^(?:amd|amendment)\s*[/\-]?\s*0*(\d+)$/);
+  if (m) return { amdOnly: +m[1] };
+  m = q.match(/^0*(\d{1,3})$/);
+  if (m) return { seqOnly: +m[1] };
+  return null;
+}
 
 /**
- * Search agreements. "2026/66" matches AGR-PR/2026/066 (and nothing else with
- * those numbers in it); anything else matches the number, vendor or title.
- * Returns the matches, best first.
+ * Search agreements. "2026/66" finds AGR-PR/2026/066 and its amendments first,
+ * then 2026/660-669; "66" finds number 66 in every year; words search the
+ * number, vendor and title (every word has to match). Returns the matches, best first.
  */
 export function searchAgreements(list, query, limit = 50) {
-  const q = fold(query);
-  if (!q) return list.slice(0, limit);
-  const qp = q.match(/^(?:[a-z-]*\/)?(\d{4})\s*\/\s*0*(\d+)$/);
+  const raw = String(query ?? '').trim();
+  if (!raw) return list.slice(0, limit);
+  const nq = parseNumberQuery(raw);
+  const words = fold(raw).split(' ').filter(Boolean);
   const scored = [];
   for (const a of list) {
-    let s = 0;
     const p = agrParts(a.number);
-    if (qp && p && p.year === +qp[1] && p.seq === +qp[2]) s = 100;
-    else if (qp && p && p.year === +qp[1] && String(p.seq).startsWith(qp[2])) s = 60;
-    else if (fold(a.number).includes(q)) s = 50;
-    else if (fold(a.vendor).includes(q)) s = 30;
-    else if (fold(a.title).includes(q)) s = 20;
-    else if (/^\d+$/.test(q) && p && String(p.seq) === q.replace(/^0+/, '')) s = 40;   // just "66"
-    if (s) scored.push([s, a]);
+    let s = 0;
+    if (nq && p) {
+      if (nq.year != null) {
+        if (p.year === nq.year && p.seq === nq.seq) {
+          if (nq.amd == null || nq.amd === -1) s = p.amd ? (nq.amd === -1 ? 100 : 95) : (nq.amd === -1 ? 0 : 100);
+          else s = p.amd === nq.amd ? 100 : 0;
+        } else if (nq.amd == null && p.year === nq.year && String(p.seq).startsWith(String(nq.seq))) s = 60;
+      } else if (nq.seqOnly != null && p.seq === nq.seqOnly) s = p.amd ? 85 : 90;
+      else if (nq.amdOnly != null && p.amd === nq.amdOnly) s = 80;
+    }
+    if (!s && !(nq && (nq.year != null || nq.amdOnly != null))) {
+      const num = fold(a.number), ven = fold(a.vendor), tit = fold(a.title);
+      let t = 0;
+      for (const w of words) {
+        const wp = new RegExp('(^|[\\s/(-])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        if (num.includes(w)) t += 12;
+        else if (wp.test(ven)) t += 10;
+        else if (ven.includes(w)) t += 6;
+        else if (wp.test(tit)) t += 8;
+        else if (tit.includes(w)) t += 4;
+        else { t = 0; break; }
+      }
+      s = t ? Math.min(55, t) : 0;
+    }
+    if (s) scored.push([s, a, p]);
   }
-  scored.sort((x, y) => y[0] - x[0] || (agrParts(y[1].number)?.year ?? 0) - (agrParts(x[1].number)?.year ?? 0));
+  scored.sort((x, y) => y[0] - x[0]
+    || (y[2]?.year ?? 0) - (x[2]?.year ?? 0)
+    || (x[2]?.seq ?? 0) - (y[2]?.seq ?? 0)
+    || (x[2]?.amd ?? 0) - (y[2]?.amd ?? 0));
   return scored.slice(0, limit).map((x) => x[1]);
+}
+
+/** Amendments of an agreement, in order. */
+export const amendmentsOf = (list, number) => {
+  const b = agrId(baseNumber(number));
+  return list.filter((a) => amdNumber(a.number) && agrId(baseNumber(a.number)) === b).sort((x, y) => amdNumber(x.number) - amdNumber(y.number));
+};
+
+/** Sort for browsing: newest year first, then number, base before its amendments. */
+export function browseSort(list) {
+  return [...list].sort((x, y) => {
+    const a = agrParts(x.number), b = agrParts(y.number);
+    if (!a || !b) return (a ? -1 : 0) - (b ? -1 : 0) || String(x.number).localeCompare(String(y.number));
+    return b.year - a.year || b.seq - a.seq || a.amd - b.amd;
+  });
 }
 
 /** Read a delivery period out of text: "within 12 weeks", "24 hours", "30 (thirty) days". */
@@ -67,7 +121,7 @@ export function agrStatus(end, todayIso = new Date().toISOString().slice(0, 10))
 export const summary = (a) => ({
   number: a.number, vendor: a.vendor || '', title: a.title || '', type: a.type || 'other',
   start: a.start || '', end: a.end || '', period: a.period || null, rateCount: (a.rates || []).length,
-  flagCount: (a.flags || []).length,
+  flagCount: (a.flags || []).length, amends: a.amends || '',
 });
 
 /** Validate/clean records from an import file. Returns { ok: [...], bad: [{ index, why }] }. */
@@ -79,7 +133,7 @@ export function cleanImport(data) {
   arr.forEach((a, i) => {
     if (!a || !String(a.number || '').trim()) { bad.push({ index: i, why: 'no agreement number' }); return; }
     const period = a.period && typeof a.period === 'object'
-      ? { n: +a.period.n || null, unit: ['hrs', 'days', 'weeks', 'months'].includes(a.period.unit) ? a.period.unit : null, text: String(a.period.text || '') }
+      ? { n: +a.period.n || null, unit: ['hrs', 'days', 'working days', 'weeks', 'months'].includes(a.period.unit) ? a.period.unit : null, text: String(a.period.text || '') }
       : (() => { const p = parsePeriod(a.period); return p ? { ...p, text: String(a.period) } : a.period ? { n: null, unit: null, text: String(a.period) } : null; })();
     ok.push({
       number: String(a.number).trim(), vendor: String(a.vendor || '').trim(), title: String(a.title || '').trim(),
@@ -91,6 +145,7 @@ export function cleanImport(data) {
       })).filter((r) => r.item || r.code),
       file: String(a.file || ''), pages: a.pages && typeof a.pages === 'object' ? a.pages : {},
       flags: (Array.isArray(a.flags) ? a.flags : []).map(String), notes: String(a.notes || ''),
+      amends: amdNumber(a.number) ? baseNumber(a.number) : '', changes: String(a.changes || ''),
     });
   });
   return { ok, bad };
