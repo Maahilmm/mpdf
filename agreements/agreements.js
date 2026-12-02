@@ -17,7 +17,7 @@ const SYNC = {
 function renderSync() {
   const [cls, txt] = SYNC[state.sync] || SYNC.down;
   $('#ag-sync').className = 'fn-sync ' + cls;
-  $('#ag-sync').textContent = state.sync === 'ok' ? `${state.list.length} agreements` : txt;
+  $('#ag-sync').textContent = state.sync === 'ok' ? '' : txt; $('#ag-sync').hidden = state.sync === 'ok';
   $('#ag-unlock').hidden = state.sync !== 'locked';
   if (location.hash === '#wrong-password' && state.sync === 'locked' && !$('#ag-unlock .lock-err')) $('#ag-unlock').insertAdjacentHTML('afterbegin', '<strong class="lock-err">Wrong password.</strong>');
   $('#ag-import-sec').hidden = !(state.sync === 'ok');
@@ -67,7 +67,7 @@ function renderResults() {
   const hits = currentHits();
   if (state.active >= hits.length) state.active = Math.max(0, hits.length - 1);
   const shown = hits.slice(0, state.shown);
-  const head = `<p class="hint ag-count">${q.trim() ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : `${hits.length} agreement${hits.length === 1 ? '' : 's'}, newest first`} · ↑ ↓ to move, Enter to open, Esc to clear</p>`;
+  const head = `<p class="hint ag-count">${q.trim() ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : `${hits.length} agreement${hits.length === 1 ? '' : 's'} · newest first`} </p>`;
   box.innerHTML = chips + (hits.length
     ? head + '<div class="ag-list" role="listbox" id="ag-listbox">' + shown.map((a, i) => itemHtml(a, q, i)).join('') + '</div>' +
       (hits.length > shown.length ? `<button type="button" class="ghost ag-more" id="ag-more">Show ${Math.min(40, hits.length - shown.length)} more</button>` : '')
@@ -104,29 +104,29 @@ async function open(number, push = true) {
 
 function renderDetail(a) {
   const st = agrStatus(a.end);
-  const kv = (k, v) => `<div class="ag-kv"><span>${k}</span><div>${v}</div></div>`;
-  const pg = (k) => (a.pages?.[k] ? ` <span class="hint">p.${esc(a.pages[k])}</span>` : '');
-  let h = `<div class="ag-head"><div><h2>${esc(a.number)}</h2><p>${esc(a.vendor)}${a.title ? ` · ${esc(a.title)}` : ''}</p></div>
-    <a class="ghost ag-use" href="/fines/?agr=${encodeURIComponent(a.number)}">Use in Fine calculator</a></div>`;
-  h += '<div class="ag-grid">';
-  h += kv('Type', amdNumber(a.number) ? 'Amendment' : a.type === 'rate' ? 'Rate contract' : 'Agreement');
-  h += kv('Start date', fmtDate(a.start));
-  h += kv('End date', `${fmtDate(a.end)}${pg('end')} ${statusChip(a.end)}${st ? `<div class="hint">${st.days < 0 ? `Ended ${-st.days} days ago` : st.days === 0 ? 'Ends today' : `${st.days} days left`}</div>` : ''}`);
-  h += kv('Delivery period', `${esc(periodLabel(a.period))}${pg('period')}${a.period?.text && a.period.n ? `<div class="hint">“${esc(a.period.text)}”</div>` : ''}`);
-  if (a.file) h += kv('File', esc(a.file));
-  h += '</div>';
   const amd = amdNumber(a.number);
-  if (amd) {
-    h += `<div class="ag-amdbox"><strong>Amendment ${amd}</strong> to <button type="button" class="linkish" data-open="${esc(baseNumber(a.number))}">${esc(baseNumber(a.number))}</button>${a.changes ? `<div>${esc(a.changes)}</div>` : ''}</div>`;
-  }
+  const type = amd ? 'Amendment' : a.type === 'rate' ? 'Rate contract' : 'Agreement';
+  const fact = (k, v, sub = '') => `<div class="ag-fact"><span>${k}</span><strong>${v}</strong>${sub ? `<em>${sub}</em>` : ''}</div>`;
+  const left = st ? (st.days < 0 ? `ended ${-st.days} days ago` : st.days === 0 ? 'ends today' : `${st.days} days left`) : '';
+  let h = `<div class="ag-head"><div class="ag-title"><span class="ag-type">${type}</span><h2>${esc(a.number)}</h2>
+      <p><strong>${esc(a.vendor)}</strong>${a.title ? `<br>${esc(a.title)}` : ''}</p></div>
+    <a class="ghost ag-use" href="/fines/?agr=${encodeURIComponent(a.number)}">Use in Fine calculator</a></div>`;
+  h += '<div class="ag-facts">';
+  h += fact('Ends', `${fmtDate(a.end)} ${statusChip(a.end)}`, left);
+  h += fact('Started', fmtDate(a.start));
+  h += fact('Delivery', esc(periodLabel(a.period)), a.period?.text && a.period.n && a.period.text !== 'delivery period' ? esc(a.period.text) : '');
+  h += '</div>';
+  if (amd) h += `<div class="ag-amdbox">Amendment ${amd} to <button type="button" class="linkish" data-open="${esc(baseNumber(a.number))}">${esc(baseNumber(a.number))}</button>${a.changes ? `<div>${esc(a.changes)}</div>` : ''}</div>`;
   const amds = amendmentsOf(state.list, a.number).filter((x) => agrId(x.number) !== agrId(a.number));
   if (amds.length) {
-    h += `<div class="ag-amdbox"><strong>${amd ? 'Other amendments' : 'Amendments'}</strong><ul>${amds.map((x) => `<li><button type="button" class="linkish" data-open="${esc(x.number)}">${esc(x.number)}</button> ${x.title ? `— ${esc(x.title)}` : ''}${x.end ? ` · ends ${fmtDate(x.end)}` : ''}</li>`).join('')}</ul></div>`;
+    h += `<div class="ag-amdbox"><strong>${amd ? 'Other amendments' : 'Amendments'}</strong><ul>${amds.map((x) => `<li><button type="button" class="linkish" data-open="${esc(x.number)}">${esc(x.number)}</button>${x.title ? ` — ${esc(x.title)}` : ''}</li>`).join('')}</ul></div>`;
   }
-  if (a.flags?.length) h += `<div class="fn-warn ag-flags"><strong>Check these</strong><ul>${a.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></div>`;
-  if (a.notes) h += `<p class="hint">${esc(a.notes)}</p>`;
+  const more = [];
+  if (a.flags?.length) more.push(`<details class="ag-more-d ag-flags"><summary><span class="ag-flagdot">${a.flags.length}</span> ${a.flags.length === 1 ? 'Thing' : 'Things'} to check</summary><ul>${a.flags.map((f) => `<li>${esc(f)}</li>`).join('')}</ul></details>`);
+  if (a.notes || a.file) more.push(`<details class="ag-more-d"><summary>Notes${a.file ? ' and file' : ''}</summary>${a.notes ? `<p>${esc(a.notes)}</p>` : ''}${a.file ? `<p class="hint">File: ${esc(a.file)}</p>` : ''}</details>`);
+  if (more.length) h += `<div class="ag-mores">${more.join('')}</div>`;
   if (a.rates?.length) {
-    h += `<div class="results-head ag-rhead"><h3>Rates (Annex)${pg('rates')}</h3><div><input type="search" id="ag-rq" placeholder="Filter items" aria-label="Filter rates">${nCheck(a) ? ` <label class="ag-check"><input type="checkbox" id="ag-onlycheck"> Only highlighted (${nCheck(a)})</label>` : ''} <button type="button" class="ghost" id="ag-copy">Copy table</button></div></div><div id="ag-rates"></div>`;
+    h += `<div class="ag-rhead"><h3>Rates <span class="hint">${a.rates.length} items from the Annex</span></h3><div class="ag-rtools"><input type="search" id="ag-rq" placeholder="Filter items" aria-label="Filter rates">${nCheck(a) ? `<label class="ag-check"><input type="checkbox" id="ag-onlycheck"> Only highlighted (${nCheck(a)})</label>` : ''}<button type="button" class="ghost" id="ag-copy">Copy table</button></div></div><div id="ag-rates"></div>`;
   } else if (a.type === 'rate') h += '<p class="hint">No rates recorded for this rate contract.</p>';
   $('#ag-detail').innerHTML = h;
   renderRates(a);
@@ -139,13 +139,26 @@ function rateRows(a) {
 
 const nCheck = (a) => (a.rates || []).filter((r) => r.check).length;
 
+// "Section: item" → group rows; "quoted qty N" → its own column.
+const splitItem = (r) => { const m = String(r.item || '').match(/^([A-Za-z/ ]{3,30}):\s+(.*)$/); return m ? [m[1], m[2]] : ['', r.item || '']; };
+const splitNote = (r) => { const m = String(r.note || '').match(/quoted qty ([\d,]+)/i); return [m ? m[1] : '', String(r.note || '').replace(/(^|;\s*)(quoted qty [\d,]+|no quantity quoted)/i, '').replace(/^;\s*/, '').trim()]; };
+
 function renderRates(a) {
   const box = $('#ag-rates'); if (!box) return;
   const rows = rateRows(a);
-  const hasCode = a.rates.some((r) => r.code), hasNote = a.rates.some((r) => r.note);
-  box.innerHTML = `<div class="table-wrap"><table class="results ag-rtable"><thead><tr><th>#</th>${hasCode ? '<th>Code</th>' : ''}<th>Item</th><th>Unit</th><th class="fn-num">Rate</th>${hasNote ? '<th>Note</th>' : ''}</tr></thead><tbody>` +
-    rows.map((r) => `<tr${r.check ? ' class="ag-check-row" title="Hard to read on the scan: check against the paper copy"' : ''}><td>${a.rates.indexOf(r) + 1}</td>${hasCode ? `<td>${esc(r.code)}</td>` : ''}<td>${mark(r.item, state.rateQ)}</td><td>${esc(r.unit)}</td><td class="fn-num">${r.currency ? esc(r.currency) + ' ' : ''}${money(r.rate)}</td>${hasNote ? `<td>${esc(r.note)}</td>` : ''}</tr>`).join('') +
-    `</tbody></table></div><p class="hint">${rows.length} of ${a.rates.length} items${nCheck(a) ? ` · <span class="ag-check-key"></span> ${nCheck(a)} highlighted to check` : ''}</p>`;
+  const all = a.rates;
+  const hasCode = all.some((r) => r.code);
+  const units = new Set(all.map((r) => r.unit || ''));
+  const hasUnit = units.size > 1;
+  const hasQty = all.some((r) => splitNote(r)[0]);
+  const cols = 3 + hasCode + hasUnit + hasQty;
+  let last = null, body = '';
+  for (const r of rows) {
+    const [sec, item] = splitItem(r); const [qty, note] = splitNote(r);
+    if (sec && sec !== last) { body += `<tr class="ag-sec"><td colspan="${cols}">${esc(sec)}</td></tr>`; last = sec; }
+    body += `<tr${r.check ? ' class="ag-check-row" title="Hard to read on the scan: check against the paper copy"' : ''}><td class="ag-n">${all.indexOf(r) + 1}</td>${hasCode ? `<td class="ag-code">${esc(r.code)}</td>` : ''}<td>${mark(item, state.rateQ)}${note ? `<div class="ag-note">${esc(note)}</div>` : ''}</td>${hasUnit ? `<td>${esc(r.unit)}</td>` : ''}${hasQty ? `<td class="fn-num ag-qty">${esc(qty)}</td>` : ''}<td class="fn-num ag-rate">${money(r.rate)}${r.currency ? `<span>${esc(r.currency)}</span>` : ''}</td></tr>`;
+  }
+  box.innerHTML = `<div class="table-wrap ag-twrap"><table class="results ag-rtable"><thead><tr><th class="ag-n">#</th>${hasCode ? '<th>Code</th>' : ''}<th>Item</th>${hasUnit ? '<th>Unit</th>' : ''}${hasQty ? '<th class="fn-num">Qty quoted</th>' : ''}<th class="fn-num">Rate</th></tr></thead><tbody>${body}</tbody></table></div><p class="hint">${rows.length === all.length ? `${all.length} items` : `${rows.length} of ${all.length} items`}${!hasUnit && [...units][0] ? ` · unit: ${esc([...units][0])}` : ''}${nCheck(a) ? ` · <span class="ag-check-key"></span> ${nCheck(a)} highlighted to check` : ''}</p>`;
 }
 
 /* ---------------- Import ---------------- */
