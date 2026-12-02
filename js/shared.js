@@ -1,6 +1,7 @@
 // Shared helpers for all mpdf tools: pdf.js setup, thumbnails, zoom viewer,
 // downloads, tab routing and page-wide file drops.
 import * as pdfjsLib from '../vendor/pdf.min.mjs';
+import { expiring } from '../agreements/agreements-core.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
 const CMAP_URL = new URL('../vendor/cmaps/', import.meta.url).href;
@@ -298,3 +299,15 @@ export function moveItem(arr, from, to) {
 
 initViewer();
 initTabsAndDrops();
+
+/** Red count on the Agreements tab: agreements ending within 30 days (from the copy saved on this device). */
+export function updateAgrBadge() {
+  const a = document.querySelector('.tabs a[data-tab="agreements"]'); if (!a) return;
+  let n = 0;
+  try { n = expiring(JSON.parse(localStorage.getItem('agr.list') || '[]'), 30).length; } catch { /* ignore */ }
+  let b = a.querySelector('.tab-badge');
+  if (!n) { b?.remove(); return; }
+  if (!b) { b = document.createElement('span'); b.className = 'tab-badge'; a.append(b); }
+  b.textContent = n; b.title = `${n} agreement${n === 1 ? '' : 's'} ending within 30 days`;
+}
+updateAgrBadge();

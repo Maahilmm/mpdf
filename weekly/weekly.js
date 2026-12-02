@@ -16,7 +16,7 @@ const SLOTS = [
 ];
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const files = {};
-let pickFor = null, an = null, built = null;
+let pickFor = null, an = null, built = null, lastModel = null;
 const now = new Date();
 const today = WR.utcDay(now.getFullYear(), now.getMonth(), now.getDate());
 const fmt2 = (n) => (n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -194,6 +194,7 @@ $('#wk-build').addEventListener('click', async () => {
     const kept = an.data.keptBills;
     an.data.keptBills = kept.concat(extra);
     const model = WR.buildModel(an, a, opts());
+    lastModel = model;
     an.data.keptBills = kept;
     const rep = await WR.writeXlsx(JSZip, model);
     const wf = await WR.writeWorkingFiles(JSZip, model);
@@ -204,6 +205,7 @@ $('#wk-build').addEventListener('click', async () => {
       { name: wf.cleared.name, data: wf.cleared.data, what: 'Cleared items: Sheet1, MVR and USD sheets, with pivots' + (model.clearExcluded.length ? ', plus the removed lines' : '') },
     ] };
     renderResult(built.summary);
+    saveWeek(model, built.summary, name);
   } catch (e) { showMsg('#wk-m3', 'Could not build the report: ' + e.message, true); }
   btn.disabled = false; btn.textContent = 'Build report';
 });
@@ -234,5 +236,113 @@ $('#wk-zip').addEventListener('click', async () => {
   const end = periodEnd();
   saveBlob(await zip.generateAsync({ type: 'blob' }), 'Weekly report ' + (end ? WR.dotDate(end) : '') + '.zip');
 });
+
+/* ---------- history ---------- */
+const HAPI = '/weekly/api/history';
+const H = { weeks: [], open: null, cur: 'mvr', cache: {} };
+function snapshot(model, sum, fileName) {
+  const vendors = {};
+  for (const k of ['mvr', 'usd']) {
+    const B = model.blocks[k], m = new Map();
+    const get = (v) => { if (!m.has(v)) m.set(v, { v, mof: 0, igmh: 0, clear: 0 }); return m.get(v); };
+    B.mof.forEach((x) => { get(x.vendor).mof += x.amount; });
+    B.igmhSum.forEach((x) => { get(x.vendor).igmh += x.amount; });
+    B.clearList.forEach((x) => { get(x.vendor).clear += x.amount; });
+    vendors[k] = [...m.values()];
+  }
+  const t = (k) => ({ grand: sum[k].grand, mof: sum[k].mof, igmh: sum[k].igmh, clear: sum[k].clear, vendors: sum[k].vendors });
+  return { periodEnd: isoD(periodEnd()), fileName, totals: { mvr: t('mvr'), usd: t('usd') }, vendors };
+}
+async function saveWeek(model, sum, name) {
+  const el = $('#wk-saved');
+  try {
+    const week = snapshot(model, sum, name);
+    const r = await fetch(HAPI, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ week }) });
+    if (!r.ok) throw new Error(r.status === 503 ? 'database not connected' : 'HTTP ' + r.status);
+    el.textContent = `Saved to History (week ending ${WR.dotDate(periodEnd())}).`;
+    delete H.cache[week.periodEnd]; await loadHistory(week.periodEnd);
+  } catch (e) { el.textContent = 'Could not save this week to History: ' + e.message + '.'; }
+}
+async function loadHistory(openId) {
+  try {
+    const r = await fetch(HAPI, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error(r.status === 503 ? 'The database is not connected.' : 'Could not load History.');
+    H.weeks = (await r.json()).weeks || []; $('#wk-hsync').textContent = '';
+  } catch (e) { $('#wk-hsync').textContent = e.message; }
+  renderHistory();
+  if (openId || (!H.open && H.weeks[0])) openWeek(openId || H.weeks[0].id);
+}
+const pct = (d, p) => (p ? ` (${d >= 0 ? '+' : '−'}${Math.abs((d / p) * 100).toFixed(1)}%)` : '');
+const delta = (now, prev, cls = true) => {
+  if (prev == null) return '<span class="hint">—</span>';
+  const d = now - prev; if (Math.abs(d) < 0.005) return '<span class="hint">no change</span>';
+  return `<span class="${cls ? (d > 0 ? 'wk-up' : 'wk-down') : ''}">${d > 0 ? '▲' : '▼'} ${fmt2(Math.abs(d))}${pct(d, prev)}</span>`;
+};
+function chart() {
+  const w = [...H.weeks].reverse().slice(-26);
+  if (w.length < 2) return '';
+  const W = 640, Hh = 120, pad = 6;
+  const line = (k, color) => {
+    const vals = w.map((x) => x.totals[k].grand), lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
+    const pts = vals.map((v, i) => `${(pad + (i * (W - 2 * pad)) / (w.length - 1)).toFixed(1)},${(pad + (Hh - 2 * pad) * (1 - (v - lo) / sp)).toFixed(1)}`).join(' ');
+    return `<polyline fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round" points="${pts}"/>`;
+  };
+  return `<div class="wk-chart"><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Grand pending over the last ${w.length} weeks">${line('mvr', '#e8492d')}${line('usd', '#2f6fb3')}</svg>
+    <div class="wk-chart-k"><span><i style="background:#e8492d"></i>MVR grand pending</span><span><i style="background:#2f6fb3"></i>USD grand pending</span><span class="hint">${WR.dotDate(new Date(w[0].periodEnd))} to ${WR.dotDate(new Date(w[w.length - 1].periodEnd))}, each line on its own scale</span></div></div>`;
+}
+function renderHistory() {
+  $('#wk-hchart').innerHTML = chart();
+  if (!H.weeks.length) { $('#wk-hlist').innerHTML = '<p class="hint">Nothing saved yet. Build this week\'s report and it appears here.</p>'; $('#wk-hdetail').innerHTML = ''; return; }
+  $('#wk-hlist').innerHTML = `<div class="table-wrap"><table class="results wk-htable"><thead><tr><th>Week ending</th><th class="wk-num">MVR grand pending</th><th class="wk-num">vs week before</th><th class="wk-num">USD grand pending</th><th class="wk-num">vs week before</th><th></th></tr></thead><tbody>` +
+    H.weeks.map((w, i) => { const p = H.weeks[i + 1];
+      return `<tr class="${w.id === H.open ? 'on' : ''}" data-week="${esc(w.id)}"><td><b>${WR.dotDate(new Date(w.periodEnd))}</b></td><td class="wk-num">${fmt2(w.totals.mvr.grand)}</td><td class="wk-num">${delta(w.totals.mvr.grand, p?.totals.mvr.grand)}</td><td class="wk-num">${fmt2(w.totals.usd.grand)}</td><td class="wk-num">${delta(w.totals.usd.grand, p?.totals.usd.grand)}</td><td><button type="button" class="linkish" data-wdel="${esc(w.id)}" aria-label="Delete week ${esc(w.id)}">Delete</button></td></tr>`; }).join('') + '</tbody></table></div>';
+}
+async function getWeek(id) {
+  if (H.cache[id]) return H.cache[id];
+  const r = await fetch(HAPI + '?id=' + encodeURIComponent(id), { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('Could not load that week.');
+  return (H.cache[id] = (await r.json()).week);
+}
+async function openWeek(id) {
+  H.open = id; renderHistory();
+  const i = H.weeks.findIndex((w) => w.id === id);
+  const box = $('#wk-hdetail'); box.innerHTML = '<p class="hint">Loading…</p>';
+  try {
+    const cur = await getWeek(id), prev = H.weeks[i + 1] ? await getWeek(H.weeks[i + 1].id) : null;
+    renderWeek(cur, prev);
+  } catch (e) { box.innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+}
+function renderWeek(cur, prev) {
+  const k = H.cur, T = cur.totals[k], P = prev?.totals[k];
+  const grand = (x) => x.mof + x.igmh;
+  const pm = new Map((prev?.vendors[k] || []).map((x) => [x.v, x]));
+  const rows = cur.vendors[k].map((x) => ({ v: x.v, now: grand(x), clear: x.clear, was: pm.has(x.v) ? grand(pm.get(x.v)) : null, isNew: prev && !pm.has(x.v) }));
+  const seen = new Set(rows.map((x) => x.v));
+  for (const x of prev?.vendors[k] || []) if (!seen.has(x.v) && grand(x) > 0.004) rows.push({ v: x.v, now: 0, clear: 0, was: grand(x), gone: true });
+  rows.forEach((x) => { x.d = x.was == null ? x.now : x.now - x.was; });
+  rows.sort((a, b) => Math.abs(b.d) - Math.abs(a.d) || b.now - a.now);
+  const card = (lab, now, was) => `<div class="wk-fig"><div class="lab">${lab}</div><div class="big">${fmt2(now)}</div><div class="chg">${prev ? delta(now, was) + ' vs ' + WR.dotDate(new Date(prev.periodEnd)) : 'first saved week'}</div></div>`;
+  $('#wk-hdetail').innerHTML = `<div class="wk-hhead"><h3>Week ending ${WR.dotDate(new Date(cur.periodEnd))}${prev ? ` <span class="hint">compared with ${WR.dotDate(new Date(prev.periodEnd))}</span>` : ''}</h3>
+      <div class="ag-filters">${['mvr', 'usd'].map((c) => `<button type="button" class="ag-fchip${c === k ? ' on' : ''}" data-wcur="${c}">${c.toUpperCase()}</button>`).join('')}</div></div>
+    <div class="wk-figs wk-figs4">${card('Grand pending', T.grand, P?.grand)}${card('Pending at MoF', T.mof, P?.mof)}${card('Pending at IGMH', T.igmh, P?.igmh)}${card('Weekly clear', T.clear, P?.clear)}</div>
+    <div class="results-head"><h3>By vendor <span class="hint">biggest changes first</span></h3><input type="search" id="wk-hq" class="wk-hq" placeholder="Filter vendors" value="${esc(H.q || '')}"></div>
+    <div class="table-wrap wk-hvend"><table class="results"><thead><tr><th>Vendor</th><th class="wk-num">${prev ? 'Week before' : ''}</th><th class="wk-num">This week</th><th class="wk-num">Change</th><th class="wk-num">Cleared this week</th></tr></thead><tbody>` +
+    rows.filter((x) => !H.q || x.v.toLowerCase().includes(H.q.toLowerCase())).map((x) => `<tr><td>${esc(x.v)}${x.isNew ? ' <span class="wk-pill">new</span>' : ''}${x.gone ? ' <span class="wk-pill ok">fully cleared</span>' : ''}</td><td class="wk-num">${x.was == null ? '' : fmt2(x.was)}</td><td class="wk-num">${fmt2(x.now)}</td><td class="wk-num">${prev ? delta(x.now, x.was ?? 0) : ''}</td><td class="wk-num">${x.clear ? fmt2(x.clear) : ''}</td></tr>`).join('') + '</tbody></table></div>';
+  H.last = [cur, prev];
+}
+$('#wk-hist').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-wdel]');
+  if (del) {
+    e.stopPropagation();
+    if (!confirm('Delete the saved week ending ' + WR.dotDate(new Date(del.dataset.wdel)) + ' from History?')) return;
+    await fetch(HAPI + '?id=' + encodeURIComponent(del.dataset.wdel), { method: 'DELETE', credentials: 'same-origin' });
+    if (H.open === del.dataset.wdel) H.open = null;
+    delete H.cache[del.dataset.wdel]; loadHistory(); return;
+  }
+  const c = e.target.closest('[data-wcur]'); if (c) { H.cur = c.dataset.wcur; renderWeek(...H.last); return; }
+  const tr = e.target.closest('[data-week]'); if (tr) openWeek(tr.dataset.week);
+});
+$('#wk-hist').addEventListener('input', (e) => { if (e.target.id === 'wk-hq') { H.q = e.target.value; const pos = e.target.selectionStart; renderWeek(...H.last); const i = $('#wk-hq'); i.focus(); i.setSelectionRange(pos, pos); } });
+loadHistory();
 
 renderTray();

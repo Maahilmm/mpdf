@@ -2,8 +2,11 @@
 // Text pages are read with pdf.js; scanned pages and screenshots with the bundled text recognition (ocr-worker.js).
 import { $, $$, esc, plural, isPdf, isImage, openPdf, closePdf, wireDropZone, onPageDrop, activeTool } from './shared.js';
 import * as C from './invcheck-core.js';
+import { agrId, agrStatus, searchAgreements } from '../agreements/agreements-core.js';
+import { fetchAgreements } from '../agreements/agreements-client.js';
+import { matchRates, findAgrNumbers } from '../agreements/rates-match.js';
 
-const state = { pdfs: [], shots: [], data: null, pages: [], shotImgs: [] };
+const state = { pdfs: [], shots: [], data: null, pages: [], shotImgs: [], agr: { list: null, listState: '', full: null, number: '', q: '', loading: false, err: '' } };
 if (/icdebug/.test(location.search)) window.__ic = state;
 const money = C.money;
 
@@ -117,7 +120,8 @@ async function run() {
     }
     const poNo = po.poNumber || (invLines.join(' ').match(/\b(11\d{8})\b/) || [])[1] || null;
     const sap = C.parseSAP(shots, poNo);
-    state.data = { inv, po, dn, sap, dnPages, imgs, dnScanned: scans.length > 0, poNo, raw: { shots, dn: dnPages.map((d) => ({ lines: d.lines })) } };
+    state.agr.full = null; state.agr.number = ''; state.agr.err = '';
+    state.data = { inv, po, dn, sap, dnPages, imgs, dnScanned: scans.length > 0, poNo, text: textPages.flatMap((p) => p.lines).join('\n'), raw: { shots, dn: dnPages.map((d) => ({ lines: d.lines })) } };
     prog('');
     render();
   } catch (err) {
@@ -167,6 +171,9 @@ function render() {
     res.priceIssues.map(({ it }) => `<tr><td>${esc(name(it))}</td><td class="n">${it.qty}</td><td class="n">${money(it.price)}</td><td class="n">${it.po ? money(it.po.price) : 'Not on the PO'}</td><td class="n">${it.po ? money(C.r2((it.price - it.po.price) * it.qty)) : '—'}</td></tr>`).join('') + '</tbody></table></div>';
   h += '</div>';
 
+  // agreement rates (filled in by renderAgr)
+  h += '<div class="ic-sec" id="ic-agr"></div>';
+
   // readings to confirm
   const confDN = res.unsureDN.map((i) => inv.items[i]);
   const confSAP = sap.filter((s) => s.unsure.length && !s.manual && !s.resolved);
@@ -182,6 +189,7 @@ function render() {
     h += `<div class="ic-actions"><button type="button" class="primary" id="ic-recheck">Re-check with these values</button></div></div>`;
   }
   $('#ic-out').innerHTML = h;
+  renderAgr(); initAgr();
   $('#ic-summary').innerHTML = '';
   $('#ic-results').hidden = false;
   $('#ic-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -207,5 +215,102 @@ $('#ic-out').addEventListener('click', async (e) => {
     try { await navigator.clipboard.writeText(rows.map((r) => r.join('\t')).join('\n')); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy table'), 1500); }
     catch { e.target.textContent = 'Copy failed'; }
   }
+});
+/* ---------- invoice prices against the agreement's Annex rates ---------- */
+const A = state.agr;
+async function initAgr() {
+  if (!A.list) {
+    const { list, state: st } = await fetchAgreements();
+    A.list = list; A.listState = st;
+  }
+  if (!A.number && !A.full && state.data) {
+    const found = findAgrNumbers(state.data.text).map((n) => A.list.find((a) => agrId(a.number) === agrId(n))).filter(Boolean);
+    if (found.length) return loadAgr(found[0].number, 'found on the invoice or PO');
+    // otherwise try this vendor's rate contracts and take the one whose Annex matches the most invoice lines
+    const g = vendorGuesses();
+    if (g.length) {
+      A.loading = true; A.number = ''; renderAgr();
+      let best = null;
+      for (const a of g.slice(0, 12)) {
+        try {
+          const r = await fetch('/agreements/api/agreements?id=' + encodeURIComponent(a.number), { credentials: 'same-origin' });
+          if (!r.ok) continue;
+          const full = (await r.json()).agreement;
+          const n = matchRates(invLines(), full.rates || []).filter((x) => x.rate).length;
+          if (!best || n > best.n) best = { full, n };
+        } catch { /* ignore */ }
+      }
+      A.loading = false;
+      const total = state.data.inv.items.length;
+      if (best && best.n >= Math.max(2, total * 0.3)) { A.full = best.full; A.number = best.full.number; A.why = `picked because ${best.n} of ${total} invoice lines match its Annex`; }
+    }
+  }
+  renderAgr();
+}
+async function loadAgr(number, why = '') {
+  A.number = number; A.loading = true; A.err = ''; A.why = why; renderAgr();
+  try {
+    const r = await fetch('/agreements/api/agreements?id=' + encodeURIComponent(number), { credentials: 'same-origin' });
+    if (r.status === 401) { A.listState = 'locked'; throw new Error('locked'); }
+    if (!r.ok) throw new Error('Could not load ' + number);
+    A.full = (await r.json()).agreement;
+  } catch (e) { A.full = null; A.err = e.message === 'locked' ? '' : e.message; }
+  A.loading = false; renderAgr();
+}
+const invLines = () => state.data.inv.items.map((it) => ({ key: it.key, itemNo: it.itemNo, desc: it.desc, poDesc: it.po?.desc, poCode: it.po?.code, qty: it.qty, price: it.price, it }));
+// Rate contracts whose vendor's name appears in the invoice text (most rates first).
+function vendorGuesses() {
+  if (!state.data || !A.list) return [];
+  const t = state.data.text.toUpperCase();
+  return A.list.filter((a) => a.type === 'rate' && a.rateCount && agrStatus(a.end)?.state !== 'ended' && !/AMD/i.test(a.number))
+    .filter((a) => { const w = String(a.vendor).toUpperCase().replace(/[^A-Z0-9 &]/g, ' ').split(/\s+/).filter((x) => x.length >= 4 && !/^(PRIVATE|LIMITED|MALDIVES|COMPANY|TRADING|PVT|LTD)$/.test(x))[0]; return w && t.includes(w); })
+    .sort((x, y) => (y.rateCount || 0) - (x.rateCount || 0));
+}
+function renderAgr() {
+  const box = document.getElementById('ic-agr'); if (!box) return;
+  let h = '<h3>Invoice prices against the agreement rates</h3>';
+  if (A.listState === 'locked' && !A.full) {
+    box.innerHTML = h + '<p class="hint">Agreement rates are private. <a href="/agreements/">Unlock the Agreements tab</a> once on this device, then check the invoice again.</p>'; return;
+  }
+  const picker = `<div class="ic-agrpick"><input type="search" id="ic-agrq" placeholder="Agreement number or vendor, e.g. 2025/51" value="${esc(A.q)}" autocomplete="off" aria-label="Agreement"><div class="ic-agrhits" id="ic-agrhits"></div></div>`;
+  if (!A.full) {
+    const g = vendorGuesses();
+    h += A.loading ? `<p class="hint">${A.number ? 'Loading ' + esc(A.number) : 'Looking for the matching rate contract'}…</p>` : `<p class="hint">${A.err ? esc(A.err) + '. ' : ''}Pick the agreement this invoice is under to compare each price with the agreed Annex rate.</p>`;
+    if (g.length) h += `<div class="ic-agrsug"><span class="hint">Rate contracts for this vendor:</span> ${g.slice(0, 8).map((a) => `<button type="button" class="ag-fchip" data-agr="${esc(a.number)}">${esc(a.number)}${a.title ? ` <span>${esc(a.title.slice(0, 40))}</span>` : ''}</button>`).join('')}</div>`;
+    box.innerHTML = h + picker; return;
+  }
+  const a = A.full, D = state.data;
+  h += `<p class="ic-agrhead"><b>${esc(a.number)}</b> · ${esc(a.vendor)}${a.title ? ' — ' + esc(a.title) : ''}${A.why ? ` <span class="hint">(${esc(A.why)})</span>` : ''} <button type="button" class="linkish" id="ic-agrchange">Change</button> <a class="linkish" href="/agreements/#${encodeURIComponent(a.number)}" target="_blank" rel="noopener">Open</a></p>`;
+  const st = agrStatus(a.end);
+  if (st?.state === 'ended') h += `<p class="ic-tag warn">This agreement ended on ${esc(a.end.split('-').reverse().join('.'))}.</p>`;
+  if (!a.rates?.length) { box.innerHTML = h + '<p class="hint">This agreement has no Annex rates recorded.</p>'; return; }
+  const res = matchRates(invLines(), a.rates);
+  const above = res.filter((x) => x.rate && x.line.price - x.rate.rate >= 0.005);
+  const none = res.filter((x) => !x.rate);
+  const over = C.r2(above.reduce((t, x) => t + (x.line.price - x.rate.rate) * x.line.qty, 0));
+  const matched = res.length - none.length;
+  h += !matched ? `<p class="ic-tag warn">None of the invoice lines match this agreement's Annex. Is it the right agreement?</p>`
+    : above.length ? `<div class="ic-head bad">${plural(above.length, 'line')} priced above the agreed rate · ${money(over)} over in total</div>`
+    : `<p class="okline">No invoice price is above the agreed rate (${matched} of ${res.length} lines matched${none.length ? '; the rest are listed below' : ''}).</p>`;
+  const row = (x) => {
+    const d = x.rate ? C.r2(x.line.price - x.rate.rate) : null;
+    const cls = d == null ? '' : d >= 0.005 ? ' class="ic-over"' : '';
+    return `<tr${cls}><td>${esc(name(x.line.it))}</td><td class="n">${x.line.qty}</td><td class="n">${money(x.line.price)}</td><td class="n">${x.rate ? money(x.rate.rate) + (x.rate.currency && x.rate.currency !== 'MVR' ? ' ' + esc(x.rate.currency) : '') : '—'}</td><td>${x.rate ? esc(x.rate.item) + ` <span class="ic-tag${x.how === 'name' ? ' warn' : ''}">${x.how === 'code' ? 'matched by code' : 'matched by name: check'}</span>${x.rate.check ? ' <span class="ic-tag warn">Annex rate hard to read: check the paper copy</span>' : ''}` : '<span class="hint">No matching Annex line</span>'}</td><td class="n">${d == null ? '—' : d >= 0.005 ? '+' + money(d) + ' × ' + x.line.qty + ' = ' + money(C.r2(d * x.line.qty)) : d <= -0.005 ? money(d) : 'same'}</td></tr>`;
+  };
+  const head = '<thead><tr><th>Invoice line</th><th>Qty</th><th>Invoice price</th><th>Agreed rate</th><th>Annex line</th><th>Difference</th></tr></thead>';
+  const order = [...above, ...res.filter((x) => x.rate && !above.includes(x))];
+  if (order.length) h += `<div class="table-wrap"><table class="results ic-table">${head}<tbody>${order.map(row).join('')}</tbody></table></div>`;
+  if (none.length) h += `<details class="wk-box"${order.length ? '' : ' open'}><summary>${plural(none.length, 'line')} not found in the Annex (look these up on the agreement)</summary><div class="table-wrap"><table class="results ic-table">${head}<tbody>${none.map(row).join('')}</tbody></table></div></details>`;
+  box.innerHTML = h;
+}
+$('#ic-out').addEventListener('input', (e) => {
+  if (e.target.id !== 'ic-agrq') return;
+  A.q = e.target.value;
+  const hits = A.q.trim() ? searchAgreements(A.list || [], A.q, 8) : [];
+  $('#ic-agrhits').innerHTML = hits.map((a) => `<button type="button" data-agr="${esc(a.number)}"><b>${esc(a.number)}</b> ${esc(a.vendor)}${a.title ? ' — ' + esc(a.title) : ''}${a.rateCount ? ` <span class="hint">${a.rateCount} rates</span>` : ''}</button>`).join('');
+});
+$('#ic-out').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-agr]'); if (b) { A.q = ''; loadAgr(b.dataset.agr); return; }
+  if (e.target.id === 'ic-agrchange') { A.full = null; A.number = ''; A.why = ''; renderAgr(); document.getElementById('ic-agrq')?.focus(); }
 });
 refresh();

@@ -150,3 +150,26 @@ export function cleanImport(data) {
   });
   return { ok, bad };
 }
+
+/**
+ * Agreements ending within `days` (amendment extensions counted), soonest first.
+ * → [{ a, end, days, via }]  (via = the amendment number that set the later end, if any)
+ */
+export function expiring(list, days = 60, todayIso = new Date().toISOString().slice(0, 10)) {
+  const latest = new Map();
+  for (const x of list) {
+    if (!amdNumber(x.number) || !/^\d{4}-\d{2}-\d{2}$/.test(x.end || '')) continue;
+    const b = agrId(baseNumber(x.number)), cur = latest.get(b);
+    if (!cur || x.end > cur.end) latest.set(b, x);
+  }
+  const out = [];
+  for (const a of list) {
+    if (amdNumber(a.number)) continue;
+    let end = a.end, via = '';
+    const ext = latest.get(agrId(a.number));
+    if (ext && (!end || ext.end > end)) { end = ext.end; via = ext.number; }
+    const st = agrStatus(end, todayIso);
+    if (st && st.days >= 0 && st.days <= days) out.push({ a, end, days: st.days, via });
+  }
+  return out.sort((x, y) => x.days - y.days || String(x.a.number).localeCompare(String(y.a.number)));
+}
