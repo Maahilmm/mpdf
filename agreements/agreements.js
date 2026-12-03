@@ -133,7 +133,9 @@ function renderDetail(a) {
   h += '<div class="ag-facts">';
   h += fact('Ends', `${fmtDate(a.end)} ${statusChip(a.end)}`, left);
   h += fact('Started', fmtDate(a.start));
-  h += fact('Delivery', esc(periodLabel(a.period)), a.period?.text && a.period.n && a.period.text !== 'delivery period' ? esc(a.period.text) : '');
+  const others = (a.periods || []).filter((p) => !(p.n === a.period?.n && p.unit === a.period?.unit && p.text === a.period?.text));
+  const psub = [a.period?.text && a.period.n && a.period.text !== 'delivery period' ? a.period.text : '', ...others.map((p) => `${p.text || 'other'}: ${periodLabel(p)}`)].filter(Boolean).join(' · ');
+  h += fact('Delivery', esc(periodLabel(a.period)), esc(psub));
   h += '</div>';
   if (amd) h += `<div class="ag-amdbox">Amendment ${amd} to <button type="button" class="linkish" data-open="${esc(baseNumber(a.number))}">${esc(baseNumber(a.number))}</button>${a.changes ? `<div>${esc(a.changes)}</div>` : ''}</div>`;
   const amds = amendmentsOf(state.list, a.number).filter((x) => agrId(x.number) !== agrId(a.number));

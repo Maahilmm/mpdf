@@ -125,6 +125,8 @@ export const summary = (a) => ({
 });
 
 /** Validate/clean records from an import file. Returns { ok: [...], bad: [{ index, why }] }. */
+const RESTOCK = /re-?\s*stock|later|replenish|subsequent|other orders|thereafter/i;
+
 export function cleanImport(data) {
   const arr = Array.isArray(data) ? data : Array.isArray(data?.agreements) ? data.agreements : null;
   if (!arr) return { ok: [], bad: [{ index: -1, why: 'The file has no list of agreements.' }] };
@@ -132,12 +134,16 @@ export function cleanImport(data) {
   const iso = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : '');
   arr.forEach((a, i) => {
     if (!a || !String(a.number || '').trim()) { bad.push({ index: i, why: 'no agreement number' }); return; }
-    const period = a.period && typeof a.period === 'object'
-      ? { n: +a.period.n || null, unit: ['hrs', 'days', 'working days', 'weeks', 'months'].includes(a.period.unit) ? a.period.unit : null, text: String(a.period.text || '') }
-      : (() => { const p = parsePeriod(a.period); return p ? { ...p, text: String(a.period) } : a.period ? { n: null, unit: null, text: String(a.period) } : null; })();
+    const cleanP = (x) => (x && typeof x === 'object'
+      ? { n: +x.n || null, unit: ['hrs', 'days', 'working days', 'weeks', 'months'].includes(x.unit) ? x.unit : null, text: String(x.text || '') }
+      : (() => { const p = parsePeriod(x); return p ? { ...p, text: String(x) } : x ? { n: null, unit: null, text: String(x) } : null; })());
+    const periods = (Array.isArray(a.periods) ? a.periods : []).map(cleanP).filter((p) => p && (p.n || p.text));
+    // Several periods: the restock / later-orders one is the one fines are worked out on.
+    const restock = periods.find((p) => p.n && RESTOCK.test(p.text));
+    const period = restock || cleanP(a.period) || periods.find((p) => p.n) || periods[0] || null;
     ok.push({
       number: String(a.number).trim(), vendor: String(a.vendor || '').trim(), title: String(a.title || '').trim(),
-      type: a.type === 'rate' ? 'rate' : 'other', start: iso(a.start), end: iso(a.end), period,
+      type: a.type === 'rate' ? 'rate' : 'other', start: iso(a.start), end: iso(a.end), period, periods,
       rates: (Array.isArray(a.rates) ? a.rates : []).map((r) => ({
         item: String(r.item || '').trim(), code: String(r.code || '').trim(), unit: String(r.unit || '').trim(),
         rate: r.rate === '' || r.rate == null ? null : +String(r.rate).replace(/[^\d.\-]/g, ''), currency: String(r.currency || '').trim(), note: String(r.note || '').trim(),
