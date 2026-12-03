@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>mpdf — split invoice bundles into one PDF per invoice</title>
-  <meta name="description" content="Free tools that run in your browser: split invoice bundles into one PDF per invoice, split PDFs, convert JPG/PNG to PDF, and check invoices against SAP. Nothing is uploaded.">
+  <meta name="description" content="Free tools that run in your browser: split invoice bundles into one PDF per invoice, split PDFs, convert JPG/PNG to PDF. Nothing is uploaded.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
 </head>
@@ -15,10 +15,6 @@
       <a href="#invoices" data-tab="invoices">Invoice sets</a>
       <a href="#split" data-tab="split">Split PDF</a>
       <a href="#images" data-tab="images">JPG to PDF</a>
-      <a href="/weekly/" data-tab="weekly">Weekly report</a>
-      <a href="#check" data-tab="check">Invoice check</a>
-      <a href="/fines/" data-tab="fines">Fine calculator</a>
-      <a href="/agreements/" data-tab="agreements">Agreements</a>
     </nav>
     <span class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/></svg>Files never leave your device</span>
   </header>
@@ -274,42 +270,6 @@
     </section>
    </div>
 
-   <div data-tool-panel="check" hidden>
-    <section class="hero">
-      <h1>Invoice, delivery note, PO.<br><em>Checked</em> against SAP.</h1>
-      <p>Upload the invoice document (with its delivery note and PO) and your SAP screenshots. Every line is matched by product code: delivered against invoiced, prices against the PO, and SAP against the invoice. Nothing is uploaded; scans and screenshots are read in your browser.</p>
-    </section>
-
-    <section class="step">
-      <div class="step-head"><span class="num">1</span><h2>Invoice document</h2></div>
-      <label class="drop" id="ic-pdf-drop">
-        <input type="file" id="ic-pdf" accept="application/pdf,.pdf" multiple hidden>
-        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6h14l10 10v26H14z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M28 6v10h10M26 24v12m-5-5 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <strong>Drop the invoice PDF here</strong>
-        <span>Invoice, delivery note and PO, in one PDF or several</span>
-      </label>
-      <div class="ic-files" id="ic-pdf-list"></div>
-    </section>
-
-    <section class="step">
-      <div class="step-head"><span class="num">2</span><h2>SAP screenshots</h2></div>
-      <label class="drop" id="ic-img-drop">
-        <input type="file" id="ic-img" accept="image/*" multiple hidden>
-        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="7" y="10" width="34" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="m11 34 9-10 7 7 5-5 6 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg>
-        <strong>Drop the screenshots here, or paste them (Ctrl+V)</strong>
-        <span>All of them, in any order. Overlapping screenshots are fine</span>
-      </label>
-      <div class="ic-shots" id="ic-shots"></div>
-      <div class="ic-actions"><button type="button" class="primary" id="ic-run" disabled>Check invoice</button><span class="hint" id="ic-progress"></span></div>
-      <div id="ic-msg"></div>
-    </section>
-
-    <section class="step" id="ic-results" hidden>
-      <div class="step-head"><span class="num">3</span><h2>Result</h2></div>
-      <div id="ic-summary"></div>
-      <div id="ic-out"></div>
-    </section>
-   </div>
   </main>
 
   <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-labelledby="viewer-title">
